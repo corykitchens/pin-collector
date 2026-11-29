@@ -1,0 +1,180 @@
+/** Collection gallery: "do I already own this?" (requirements 7.2). */
+
+import { ArrowUpDown, Grid3x3, LayoutGrid, Plus, Search, SearchX, SlidersHorizontal, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router";
+
+import { errorMessage } from "@/api/http";
+import { usePinList } from "@/api/queries";
+import type { PinFilters, PinSort } from "@/api/types";
+import { PinGrid } from "@/components/pin-card";
+import { buttonVariants } from "@/components/ui/button";
+import { Card, EmptyState, ErrorNote, PageSpinner } from "@/components/ui/misc";
+import { useDefaultSort, useGalleryLayout } from "@/lib/preferences";
+import { cn } from "@/lib/utils";
+
+import { ActiveFilterChips, CategoryChips, FilterDrawer } from "./filter-drawer";
+import { activeFilterCount, filtersFromParams, paramsFromFilters, SORT_LABELS, withDefaults } from "./filters";
+
+const SORT_OPTIONS: PinSort[] = ["recent", "acquired", "name", "artist", "category"];
+
+export function GalleryPage() {
+  const [params, setParams] = useSearchParams();
+  const filters = useMemo(() => filtersFromParams(params), [params]);
+  const [defaultSort] = useDefaultSort();
+  const [layout, setLayout] = useGalleryLayout();
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  // Search box: typed text updates the URL after a short pause.
+  const [text, setText] = useState(filters.q ?? "");
+  useEffect(() => setText(filters.q ?? ""), [filters.q]);
+  const update = useCallback(
+    (next: PinFilters) => setParams(paramsFromFilters(next), { replace: true, preventScrollReset: true }),
+    [setParams],
+  );
+  useEffect(() => {
+    const t = setTimeout(() => {
+      if ((filters.q ?? "") !== text.trim()) update({ ...filters, q: text.trim() || undefined });
+    }, 250);
+    return () => clearTimeout(t);
+  }, [text, filters, update]);
+
+  const query = usePinList(withDefaults(filters, defaultSort));
+  const pins = useMemo(() => query.data?.pages.flatMap((p) => p.items) ?? [], [query.data]);
+  const total = query.data?.pages[0]?.total ?? 0;
+  const count = activeFilterCount(filters);
+  const effectiveSort = withDefaults(filters, defaultSort).sort!;
+  const loadMore = useCallback(() => {
+    if (query.hasNextPage && !query.isFetchingNextPage) void query.fetchNextPage();
+  }, [query]);
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold tracking-tight">My Collection</h1>
+        <Link to="/add" className={cn(buttonVariants({ size: "sm" }), "hidden md:inline-flex")}>
+          <Plus /> Add pin
+        </Link>
+      </div>
+
+      {/* Search stays pinned while scrolling. */}
+      <div className="sticky top-0 z-20 -mx-4 space-y-2 bg-background/95 px-4 pb-2 pt-1 backdrop-blur">
+        <div className="flex gap-2">
+          <label className="relative flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <input
+              type="search"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              placeholder="Search pins, artists, themes, places…"
+              enterKeyHint="search"
+              className="h-11 w-full rounded-lg border border-input bg-card pl-9 pr-9 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-sm"
+            />
+            {text && (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => setText("")}
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:bg-muted"
+              >
+                <X className="size-4" />
+              </button>
+            )}
+          </label>
+          <button
+            type="button"
+            onClick={() => setDrawerOpen(true)}
+            className={cn(buttonVariants({ variant: "outline" }), "relative h-11 px-3")}
+            aria-label="Filters"
+          >
+            <SlidersHorizontal />
+            <span className="hidden sm:inline">Filters</span>
+            {count > 0 && (
+              <span className="absolute -right-1.5 -top-1.5 flex size-5 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground">
+                {count}
+              </span>
+            )}
+          </button>
+        </div>
+        <CategoryChips filters={filters} onChange={update} />
+      </div>
+
+      <ActiveFilterChips filters={filters} onChange={update} />
+
+      <div className="flex items-center justify-between gap-2 text-sm">
+        <label className="inline-flex items-center gap-1.5 text-muted-foreground">
+          <ArrowUpDown className="size-4" />
+          <select
+            value={effectiveSort}
+            onChange={(e) => update({ ...filters, sort: e.target.value as PinSort })}
+            className="bg-transparent font-medium text-foreground outline-none"
+            aria-label="Sort"
+          >
+            {filters.q && <option value="relevance">{SORT_LABELS.relevance}</option>}
+            {SORT_OPTIONS.map((s) => (
+              <option key={s} value={s}>
+                {SORT_LABELS[s]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="flex items-center gap-2">
+          <span className="text-muted-foreground">
+            {query.isSuccess ? `${total} ${total === 1 ? "pin" : "pins"}` : ""}
+          </span>
+          <div className="inline-flex rounded-md border bg-card p-0.5">
+            {(
+              [
+                ["cards", LayoutGrid, "Cards"],
+                ["compact", Grid3x3, "Compact grid"],
+              ] as const
+            ).map(([value, Icon, label]) => (
+              <button
+                key={value}
+                type="button"
+                aria-label={label}
+                aria-pressed={layout === value}
+                onClick={() => setLayout(value)}
+                className={cn("rounded p-1.5", layout === value ? "bg-primary-soft text-primary" : "text-muted-foreground")}
+              >
+                <Icon className="size-4" />
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {query.isPending ? (
+        <PageSpinner />
+      ) : query.isError ? (
+        <ErrorNote>{errorMessage(query.error)}</ErrorNote>
+      ) : pins.length === 0 ? (
+        <Card>
+          {filters.q || count ? (
+            <EmptyState icon={<SearchX />} title="No pins match">
+              Not in the collection yet — or try fewer filters.
+            </EmptyState>
+          ) : (
+            <EmptyState icon={<Plus />} title="No pins yet">
+              <Link to="/add" className="text-primary underline">
+                Add your first pin
+              </Link>
+            </EmptyState>
+          )}
+        </Card>
+      ) : (
+        <div className={cn(query.isPlaceholderData && "opacity-60 transition-opacity")}>
+          <PinGrid
+            pins={pins}
+            layout={layout}
+            hasMore={!!query.hasNextPage}
+            loadingMore={query.isFetchingNextPage}
+            onLoadMore={loadMore}
+          />
+        </div>
+      )}
+
+      <FilterDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} filters={filters} onApply={update} />
+    </div>
+  );
+}

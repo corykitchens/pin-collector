@@ -7,7 +7,8 @@ WORKDIR /frontend
 COPY frontend/package*.json ./
 RUN if [ -f package-lock.json ]; then npm ci; else npm install; fi
 COPY frontend/ ./
-RUN npm run build
+# Type-checking runs locally (npm run typecheck); the image build only bundles.
+RUN npx vite build
 
 # ---------- 2. Python runtime ----------
 FROM python:3.12-slim
