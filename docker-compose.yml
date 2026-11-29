@@ -1,0 +1,89 @@
+# Pin Collector: local development stack
+#
+#   docker compose up --build            db + api (:8000) + web (:5173) — open http://localhost:5173
+#   docker compose run --rm test         backend test suite (uses database pins_test)
+#   docker compose run --rm migrate      stage 1 migration check
+#   docker compose exec api python -m app.cli create-user --email you@example.com
+#   docker compose down -v               stop and DELETE the dev database
+
+name: pin-collector
+
+x-backend-env: &backend-env
+  APP_ENV: development
+  DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-pins}:${POSTGRES_PASSWORD:-pins}@db:5432/${POSTGRES_DB:-pins}
+  PUBLIC_ORIGIN: http://localhost:5173
+  STORAGE_BACKEND: local
+  MEDIA_ROOT: /app/media
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-pins}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pins}
+      POSTGRES_DB: ${POSTGRES_DB:-pins}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  api:
+    build: ./backend
+    depends_on:
+      db:
+        condition: service_healthy
+    environment: *backend-env
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/app
+      - media:/app/media
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+
+  web:
+    image: node:22-alpine
+    working_dir: /frontend
+    depends_on: [api]
+    environment:
+      API_PROXY_TARGET: http://api:8000
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./frontend:/frontend
+      - web_node_modules:/frontend/node_modules
+    command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
+
+  test:
+    build: ./backend
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      <<: *backend-env
+      APP_ENV: test
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-pins}:${POSTGRES_PASSWORD:-pins}@db:5432/pins_test
+    volumes:
+      - ./backend:/app
+    command: ["pytest", "-q"]
+    profiles: ["tools"]
+
+  migrate:
+    build: ./backend
+    depends_on:
+      db:
+        condition: service_healthy
+    environment: *backend-env
+    volumes:
+      - ./backend:/app
+    command: ["sh", "scripts/validate_migrations.sh"]
+    profiles: ["tools"]
+
+volumes:
+  pgdata:
+  media:
+  web_node_modules:

@@ -1,0 +1,43 @@
+# Render Blueprint: one Docker web service + one Render Postgres database.
+# Images live in Cloudflare R2 (set the R2 values in the Render dashboard; sync: false
+# means Render prompts for them and never stores them in this file).
+#
+# Plan names and fields follow Render's Blueprint spec; verify against
+# https://render.com/docs/blueprint-spec before the first deploy.
+
+services:
+  - type: web
+    name: pin-collector
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: starter            # paid: free instances spin down when idle
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: pin-collector-db
+          property: connectionString
+      - key: PUBLIC_ORIGIN
+        sync: false          # e.g. https://pin-collector.onrender.com or your custom domain
+      - key: STORAGE_BACKEND
+        value: s3
+      - key: S3_BUCKET
+        sync: false
+      - key: S3_ENDPOINT_URL
+        sync: false          # https://<account_id>.r2.cloudflarestorage.com
+      - key: S3_REGION
+        value: auto
+      - key: S3_ACCESS_KEY_ID
+        sync: false
+      - key: S3_SECRET_ACCESS_KEY
+        sync: false
+
+databases:
+  - name: pin-collector-db
+    plan: basic-256mb
+    postgresMajorVersion: "16"
+    databaseName: pins
+    user: pins
