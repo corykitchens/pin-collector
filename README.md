@@ -114,6 +114,27 @@ and fill in the Render *External Database URL* and the R2 settings, then:
 
 The dry run prints the target database host and bucket. Check them before committing.
 
+## Backups
+
+**From the app:** Settings → Data → *Download a backup* gives one `.zip` with every record and
+every image (originals and thumbnails). *Restore* replaces the whole collection with a backup
+(type REPLACE); the account and sign-ins are kept. The gallery's download button exports the
+current filtered view as CSV.
+
+**From your computer (no browser size limits; good for a regular copy):**
+
+    docker compose run --rm prod-cli backup                 # -> backend/backups/pin-collection-<date>.zip
+    docker compose run --rm prod-cli restore backups/pin-collection-<date>.zip
+
+`prod-cli` uses the same `backend/import.env` as `import-prod`. Against your local stack use
+`docker compose run --rm api python -m app.cli backup` instead.
+
+How a restore stays safe: the archive is fully validated first (manifest, schema revision, file
+paths, sizes, every row); images the storage lacks are uploaded; all collection tables are
+replaced in one transaction; only then are images the restored data no longer uses deleted. If
+anything fails, the database is unchanged and the newly uploaded images are removed. A backup
+can only be restored by an app at the same schema revision.
+
 ## API implementation status
 
 | Area | Status |
@@ -129,7 +150,7 @@ The dry run prints the target database host and bucket. Check them before commit
 | Merge (categories, themes, artists) | ⏳ Stub (501) |
 | Artist avatar / display photo upload | ⏳ Stub (501) |
 | Search suggestions | ⏳ Stub (501) |
-| CSV export, backup, restore, delete collection | ⏳ Stub (501) |
+| CSV export, backup, restore, delete collection (+ Settings → Data screen, CLI backup/restore) | ✅ Implemented |
 | CLI import-workbook (seed spreadsheet + photos) | ✅ Implemented |
 
 Stubs are real routes with their final request/response schemas, so the OpenAPI spec (and the

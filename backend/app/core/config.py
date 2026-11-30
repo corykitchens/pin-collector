@@ -34,6 +34,7 @@ class Settings(BaseSettings):
     # Limits
     max_upload_bytes: int = 15 * 1024 * 1024
     max_image_edge: int = 2560  # server-side cap (browser also resizes before upload)
+    max_restore_bytes: int = 10 * 1024**3  # backup zip, unpacked
 
     # Sessions
     session_days: int = 30

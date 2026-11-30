@@ -168,3 +168,24 @@ export interface Me {
 
 /** Resources that share the lookup pattern (requirements 12.6). */
 export type LookupResource = "artists" | "categories" | "themes" | "locations" | "events" | "displays";
+
+// ---------- data operations ----------
+
+export interface StorageUsage {
+  total_bytes: number;
+  object_count: number;
+  pin_photo_count: number;
+}
+
+export interface RestoreOut {
+  counts: Record<string, number>;
+  files_written: number;
+  files_already_present: number;
+  files_removed: number;
+  missing_media: number;
+}
+
+export interface DeleteCollectionOut {
+  pins_deleted: number;
+  files_deleted: number;
+}

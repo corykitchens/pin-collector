@@ -15,3 +15,16 @@ export function placeLabel(loc: { name: string; city?: string | null } | null | 
   if (!loc) return "";
   return loc.city && loc.city !== loc.name ? `${loc.name} — ${loc.city}` : loc.name;
 }
+
+/** 1536 -> "1.5 KB"; 0 -> "0 B". */
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ["KB", "MB", "GB", "TB"];
+  let value = bytes / 1024;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  return `${value < 10 ? value.toFixed(1) : Math.round(value)} ${units[unit]}`;
+}

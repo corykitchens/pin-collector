@@ -4,6 +4,8 @@
     python -m app.cli reset-password
     python -m app.cli revoke-sessions
     python -m app.cli import-workbook seed.xlsx --photos ./pin-photos [--commit]
+    python -m app.cli backup [--out backups/]
+    python -m app.cli restore backups/pin-collection-2026-11-30-1200.zip
 """
 
 import argparse
@@ -139,6 +141,61 @@ def import_workbook(args: argparse.Namespace) -> int:
     return 0
 
 
+def backup(out: str) -> int:
+    from pathlib import Path
+
+    from app.services import data_ops
+    from app.services.storage import get_storage
+
+    target = Path(out)
+    with get_sessionmaker()() as db:
+        plan = data_ops.plan_backup(db)
+    if target.is_dir() or out.endswith("/"):
+        target.mkdir(parents=True, exist_ok=True)
+        target = target / plan.filename
+    partial = target.with_suffix(".zip.part")
+    print(f"Backing up {len(plan.data.get('pins', []))} pins and {len(plan.keys)} image files to {target}…")
+    size = 0
+    with partial.open("wb") as f:
+        for chunk in data_ops.stream_backup(plan, get_storage()):
+            f.write(chunk)
+            size += len(chunk)
+    partial.replace(target)  # only a complete backup gets the .zip name
+    print(f"Done: {size / 1024**2:.1f} MB.")
+    return 0
+
+
+def restore(path: str, yes: bool) -> int:
+    from sqlalchemy.engine import make_url
+
+    from app.core.config import get_settings
+    from app.services import data_ops
+    from app.services.storage import get_storage
+
+    settings = get_settings()
+    host = make_url(settings.database_url).host or "local"
+    if not yes:
+        print(f"This REPLACES the entire collection in {host} with {path}. The account is kept.")
+        if input("Type REPLACE to continue: ").strip() != "REPLACE":
+            print("Cancelled.")
+            return 1
+    with get_sessionmaker()() as db, open(path, "rb") as f:
+        try:
+            r = data_ops.restore_backup(
+                db, get_storage(), f, settings.max_restore_bytes, progress=lambda m: print(m, flush=True)
+            )
+        except data_ops.DataError as e:
+            print(f"Restore failed; nothing was changed: {e.message}")
+            return 1
+    print(
+        f"Restored {r.counts.get('pins', 0)} pins and {r.counts.get('pin_photos', 0)} photos "
+        f"({r.files_written} files uploaded, {r.files_already_present} already there, {r.files_removed} removed)."
+    )
+    if r.missing_media:
+        print(f"Warning: {r.missing_media} image file(s) referenced by the backup were not in it.")
+    return 0
+
+
 def _print_result(result, planned: bool) -> None:
     print("\nWould change:" if planned else "\nImported:")
     for kind, c in result.counts.items():
@@ -155,6 +212,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--email", required=True)
     sub.add_parser("reset-password", help="Set a new password and sign out every device")
     sub.add_parser("revoke-sessions", help="Sign out every device")
+    p = sub.add_parser("backup", help="Write a complete backup (.zip) of the collection")
+    p.add_argument("--out", default="backups/", help="file or folder (default: backups/)")
+    p = sub.add_parser("restore", help="Replace the collection with a backup (.zip)")
+    p.add_argument("path")
+    p.add_argument("--yes", action="store_true", help="skip the confirmation prompt")
     p = sub.add_parser("import-workbook", help="Import the seed spreadsheet + photos (dry run unless --commit)")
     p.add_argument("path", help=".xlsx file")
     p.add_argument("--photos", help="folder of photos named as in the photos column")
@@ -173,6 +235,10 @@ def main(argv: list[str] | None = None) -> int:
             return reset_password()
         case "revoke-sessions":
             return revoke_sessions()
+        case "backup":
+            return backup(args.out)
+        case "restore":
+            return restore(args.path, args.yes)
         case "import-workbook":
             return import_workbook(args)
     return 1
