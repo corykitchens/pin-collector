@@ -14,6 +14,9 @@ import { api, ApiError, request, upload } from "./http";
 import type {
   BulkChanges,
   ArtistDetail,
+  Distribution,
+  DistributionBy,
+  StatsSummary,
   ArtistSummary,
   DeleteCollectionOut,
   Event,
@@ -119,7 +122,7 @@ export function useSimilarPins(name: string, excludeId?: UUID) {
 }
 
 function invalidatePins(qc: QueryClient) {
-  return qc.invalidateQueries({ queryKey: keys.pins });
+  return Promise.all([qc.invalidateQueries({ queryKey: keys.pins }), qc.invalidateQueries({ queryKey: ["stats"] })]);
 }
 
 export function useCreatePin() {
@@ -330,7 +333,12 @@ export function useLookupList<T>(resource: ManagedResource, q: string, sort: str
 /** Names changed here appear on pins too, so pin queries are refreshed as well. */
 function useInvalidateLookup(resource: ManagedResource) {
   const qc = useQueryClient();
-  return () => Promise.all([qc.invalidateQueries({ queryKey: [resource] }), qc.invalidateQueries({ queryKey: keys.pins })]);
+  return () =>
+    Promise.all([
+      qc.invalidateQueries({ queryKey: [resource] }),
+      qc.invalidateQueries({ queryKey: keys.pins }),
+      qc.invalidateQueries({ queryKey: ["stats"] }),
+    ]);
 }
 
 export function useSaveLookup<T>(resource: ManagedResource) {
@@ -380,6 +388,19 @@ export function useCountries() {
     queryKey: ["locations", "countries"],
     queryFn: () => api.get<string[]>("/locations/countries"),
     staleTime: 5 * 60_000,
+  });
+}
+
+// ---------- dashboard ----------
+
+export function useStatsSummary() {
+  return useQuery({ queryKey: ["stats", "summary"], queryFn: () => api.get<StatsSummary>("/stats/summary") });
+}
+
+export function useDistribution(by: DistributionBy, limit = 8) {
+  return useQuery({
+    queryKey: ["stats", "distribution", by, limit],
+    queryFn: () => api.get<Distribution>("/stats/distribution", { by, limit }),
   });
 }
 

@@ -27,6 +27,7 @@ def summary(db: DB) -> StatsSummary:
         artists=db.scalar(select(func.count(distinct(Pin.artist_id))).where(Pin.artist_id.is_not(None))) or 0,
         pins_without_artist=_count(db, Pin.artist_id.is_(None)),
         categories_in_use=db.scalar(select(func.count(distinct(Pin.category_id))).where(Pin.category_id.is_not(None))) or 0,
+        pins_without_category=_count(db, Pin.category_id.is_(None)),
         themes_in_use=db.scalar(select(func.count(distinct(pin_themes.c.theme_id)))) or 0,
         pins_needing_photo=_count(db, ~exists().where(PinPhoto.pin_id == Pin.id)),
     )

@@ -87,7 +87,7 @@ def test_stats(client, make):
     assert s["total_pins"] == 4 and s["added_this_month"] == 4
     assert s["artists"] == 1 and s["pins_without_artist"] == 3
     assert s["categories_in_use"] == 2 and s["themes_in_use"] == 2
-    assert s["pins_needing_photo"] == 4
+    assert s["pins_needing_photo"] == 4 and s["pins_without_category"] == 1
     assert "unassigned_pins" not in s
 
     d = client.get("/api/stats/distribution", params={"by": "category"}).json()

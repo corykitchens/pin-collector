@@ -193,3 +193,32 @@ export interface DeleteCollectionOut {
   pins_deleted: number;
   files_deleted: number;
 }
+
+// ---------- statistics ----------
+
+export interface StatsSummary {
+  total_pins: number;
+  added_this_month: number;
+  artists: number;
+  pins_without_artist: number;
+  categories_in_use: number;
+  pins_without_category: number;
+  themes_in_use: number;
+  pins_needing_photo: number;
+}
+
+export type DistributionBy = "category" | "theme" | "artist";
+
+export interface Bucket {
+  id: UUID | null;
+  label: string;
+  count: number;
+  is_other: boolean;
+}
+
+export interface Distribution {
+  by: DistributionBy;
+  total_pins: number;
+  sums_to_total: boolean;
+  buckets: Bucket[];
+}
