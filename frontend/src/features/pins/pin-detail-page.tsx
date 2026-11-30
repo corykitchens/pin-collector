@@ -1,16 +1,15 @@
-/** Pin Details (requirements 7.3): photos, details, Edit / Move to display / Delete. */
+/** Pin Details (requirements 7.3): photos, details, Edit / Delete. */
 
-import { ArrowLeft, ImageOff, LayoutPanelTop, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { ArrowLeft, ImageOff, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 
 import { errorMessage } from "@/api/http";
-import { useDeletePin, useDisplays, usePin, useUpdatePin } from "@/api/queries";
+import { useDeletePin, usePin } from "@/api/queries";
 import type { PinDetail } from "@/api/types";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Dialog } from "@/components/ui/dialog";
-import { Card, EmptyState, ErrorNote, PageSpinner, SectionLabel } from "@/components/ui/misc";
+import { Card, EmptyState, PageSpinner, SectionLabel } from "@/components/ui/misc";
 import { formatDate, placeLabel } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -45,7 +44,6 @@ function PinDetailView({ pin, onBack }: { pin: PinDetail; onBack: () => void }) 
   const navigate = useNavigate();
   const [photoIndex, setPhotoIndex] = useState(() => Math.max(0, pin.photos.findIndex((p) => p.is_primary)));
   const [menuOpen, setMenuOpen] = useState(false);
-  const [moveOpen, setMoveOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const del = useDeletePin();
   const photo = pin.photos[Math.min(photoIndex, pin.photos.length - 1)];
@@ -149,22 +147,6 @@ function PinDetailView({ pin, onBack }: { pin: PinDetail; onBack: () => void }) 
             </dl>
           </div>
 
-          <div className="flex items-center justify-between gap-2 border-t pt-3">
-            <div className="text-sm">
-              <SectionLabel>Display</SectionLabel>
-              <p className="mt-1">
-                {pin.display_location ? (
-                  [pin.display_location.room, pin.display_location.name].filter(Boolean).join(" · ")
-                ) : (
-                  <span className="text-muted-foreground">Unassigned</span>
-                )}
-              </p>
-            </div>
-            <Button variant="outline" size="sm" onClick={() => setMoveOpen(true)}>
-              <LayoutPanelTop /> Move to display
-            </Button>
-          </div>
-
           {pin.personal_notes && (
             <div className="space-y-1 border-t pt-3">
               <SectionLabel>Personal notes</SectionLabel>
@@ -174,7 +156,6 @@ function PinDetailView({ pin, onBack }: { pin: PinDetail; onBack: () => void }) 
         </Card>
       </div>
 
-      <MoveDialog pin={pin} open={moveOpen} onClose={() => setMoveOpen(false)} />
       <ConfirmDialog
         open={deleteOpen}
         onClose={() => setDeleteOpen(false)}
@@ -198,46 +179,5 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
       <dt className="text-muted-foreground">{label}</dt>
       <dd className="font-medium">{children || <span className="font-normal text-muted-foreground">—</span>}</dd>
     </>
-  );
-}
-
-function MoveDialog({ pin, open, onClose }: { pin: PinDetail; open: boolean; onClose: () => void }) {
-  const displays = useDisplays();
-  const update = useUpdatePin(pin.id);
-  const current = pin.display_location?.id ?? null;
-
-  const move = (displayId: string | null) =>
-    update.mutate({ display_location_id: displayId }, { onSuccess: onClose });
-
-  return (
-    <Dialog open={open} onClose={onClose} title="Move to display" variant="sheet">
-      <div className="space-y-2">
-        {displays.isPending && <PageSpinner />}
-        {displays.data?.items.length === 0 && (
-          <p className="text-sm text-muted-foreground">No displays yet. You can add banners and boards on the Displays screen.</p>
-        )}
-        {[...(displays.data?.items ?? []).map((d) => ({ id: d.id as string | null, label: d.name, sub: [d.type, d.room].filter(Boolean).join(" · ") })), { id: null, label: "Unassigned", sub: "Not on a display" }].map(
-          (opt) => (
-            <button
-              key={opt.id ?? "none"}
-              type="button"
-              disabled={update.isPending}
-              onClick={() => move(opt.id)}
-              className={cn(
-                "flex w-full items-center justify-between rounded-md border px-3 py-2.5 text-left hover:bg-muted",
-                opt.id === current && "border-primary bg-primary-soft",
-              )}
-            >
-              <span>
-                <span className="block text-sm font-medium">{opt.label}</span>
-                <span className="block text-xs text-muted-foreground">{opt.sub}</span>
-              </span>
-              {opt.id === current && <span className="text-xs font-medium text-primary">Current</span>}
-            </button>
-          ),
-        )}
-        {update.isError && <ErrorNote>{errorMessage(update.error)}</ErrorNote>}
-      </div>
-    </Dialog>
   );
 }

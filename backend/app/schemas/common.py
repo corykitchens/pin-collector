@@ -47,10 +47,6 @@ class EventRef(Ref):
     location: LocationRef | None = None
 
 
-class DisplayRef(Ref):
-    room: str | None = None
-
-
 class UsageOut(BaseModel):
     pins: int
     events: int | None = None

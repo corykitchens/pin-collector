@@ -5,7 +5,7 @@ is written. `app.services.seed_import` applies the plan.
 
 Tabs (header row 1, one record per row; extra columns such as pin_count are ignored):
     Pins        name, description, category, themes, artist, acquisition_date,
-                location, city, country, event, display, notes, photos
+                location, city, country, event, notes, photos
     Categories  name, description
     Themes      name, description
     Artists     name, type, link, notes
@@ -32,7 +32,7 @@ NAMESPACE = uuid.UUID("6f0c1a52-8d0e-4b8e-9a4b-7f1c2b6e9d31")
 PHOTO_COLUMNS = ("photos", "photo", "filename", "image_filename")
 IMAGE_EXTS = (".jpg", ".jpeg", ".png", ".webp")
 SUMMARY_ROW = re.compile(r"^(total\b|pins without\b)", re.I)  # formula rows at the end of lookup tabs
-LIMITS = {"pin": 200, "category": 100, "theme": 100, "artist": 200, "location": 200, "event": 200, "display": 200}
+LIMITS = {"pin": 200, "category": 100, "theme": 100, "artist": 200, "location": 200, "event": 200}
 
 
 def key(name: str) -> str:
@@ -112,7 +112,6 @@ class PinRow:
     acquisition_date: date | None
     location: str | None
     event: str | None
-    display: str | None
     notes: str | None
     photos: list[str]  # file names with extension
 
@@ -124,7 +123,6 @@ class Plan:
     artists: dict[str, ArtistRow] = field(default_factory=dict)
     locations: dict[str, LocationRow] = field(default_factory=dict)
     events: dict[str, EventRow] = field(default_factory=dict)
-    displays: dict[str, Lookup] = field(default_factory=dict)
     pins: list[PinRow] = field(default_factory=list)
     issues: list[Issue] = field(default_factory=list)
     skipped_unused: dict[str, list[str]] = field(default_factory=dict)
@@ -385,16 +383,12 @@ def read_workbook(path: str | Path, pin_sheet: str = "Pins", include_unused: boo
                 plan.issues.append(Issue("warning", pin_sheet, n, f"event '{e}' isn't on the Events tab; it will be created"))
             plan.events[event].used += 1
 
-        display = None
-        if d := text(r.get("display")):
-            display = key(d)
-            plan.displays.setdefault(display, Lookup(d)).used += 1
 
         plan.pins.append(
             PinRow(
                 row=n, id=pid, name=name, description=text(r.get("description")), category=category,
                 themes=themes, artist=artist, acquisition_date=acquired, location=location, event=event,
-                display=display, notes=text(r.get("notes")), photos=photos,
+                notes=text(r.get("notes")), photos=photos,
             )
         )
 

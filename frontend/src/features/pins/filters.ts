@@ -5,15 +5,14 @@
 
 import type { PinFilters, PinSort } from "@/api/types";
 
-export const LIST_KEYS = ["category_id", "theme_id", "artist_id", "location_id", "event_id", "display_id"] as const;
-export const FLAG_KEYS = ["unassigned", "no_artist", "no_category", "needs_photo"] as const;
+export const LIST_KEYS = ["category_id", "theme_id", "artist_id", "location_id", "event_id"] as const;
+export const FLAG_KEYS = ["no_artist", "no_category", "needs_photo"] as const;
 export type ListKey = (typeof LIST_KEYS)[number];
 export type FlagKey = (typeof FLAG_KEYS)[number];
 
 const SORTS: PinSort[] = ["recent", "acquired", "name", "artist", "category", "relevance"];
 
 export const FLAG_LABELS: Record<FlagKey, string> = {
-  unassigned: "Unassigned display",
   no_artist: "No artist",
   no_category: "No category",
   needs_photo: "Needs photo",

@@ -37,7 +37,6 @@ export function ComingSoon({ title }: { title: string }) {
 }
 
 const MORE = [
-  { to: "/artists", label: "Artists" },
   { to: "/categories", label: "Categories" },
   { to: "/themes", label: "Themes" },
   { to: "/locations", label: "Acquisition locations" },

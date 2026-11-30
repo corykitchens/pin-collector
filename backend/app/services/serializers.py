@@ -1,7 +1,7 @@
 """ORM -> response schema conversion (keeps URL building in one place)."""
 
 from app.models import Event, Location, Pin, PinPhoto
-from app.schemas.common import DisplayRef, EventRef, LocationRef, Ref
+from app.schemas.common import EventRef, LocationRef, Ref
 from app.schemas.pins import PhotoOut, PinDetail, PinSummary
 from app.services.images import derivative_keys
 from app.services.storage import media_url
@@ -51,14 +51,12 @@ def pin_summary(pin: Pin) -> PinSummary:
 
 def pin_detail(pin: Pin) -> PinDetail:
     summary = pin_summary(pin)
-    display = pin.display_location
     return PinDetail(
         **summary.model_dump(),
         description=pin.description,
         personal_notes=pin.personal_notes,
         acquisition_location=location_ref(pin.acquisition_location),
         event=event_ref(pin.event),
-        display_location=DisplayRef(id=display.id, name=display.name, room=display.room) if display else None,
         photos=[photo_out(p) for p in pin.photos],
         updated_at=pin.updated_at,
     )

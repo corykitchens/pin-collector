@@ -35,7 +35,6 @@ SCALAR_FIELDS = (
     "acquisition_date",
     "acquisition_location_id",
     "event_id",
-    "display_location_id",
     "personal_notes",
 )
 

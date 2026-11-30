@@ -25,8 +25,6 @@ export const router = createBrowserRouter([
           { path: "add", element: <AddPinPage /> },
           { path: "add/batch", element: <ComingSoon title="Batch add" /> },
           { path: "dashboard", element: <ComingSoon title="Dashboard" /> },
-          { path: "displays", element: <ComingSoon title="Physical displays" /> },
-          { path: "displays/:id", element: <ComingSoon title="Display" /> },
           { path: "more", element: <MorePage /> },
           { path: "artists", element: <ArtistsPage /> },
           { path: "artists/:id", element: <ArtistPage /> },

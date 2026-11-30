@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api.deps import csrf_protect, require_session
-from app.api.routes import artists, auth, data, displays, health, media, photos, pins, places, stats, terms
+from app.api.routes import artists, auth, data, health, media, photos, pins, places, stats, terms
 from app.core.config import get_settings
 from app.core.errors import install_error_handlers
 
@@ -64,7 +64,6 @@ def create_app() -> FastAPI:
         terms.themes_router,
         places.locations_router,
         places.events_router,
-        displays.router,
         stats.router,
         data.router,
     ):

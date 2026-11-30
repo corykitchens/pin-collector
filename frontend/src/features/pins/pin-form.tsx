@@ -30,7 +30,6 @@ export const pinSchema = z.object({
   themes: z.array(option),
   event: option.nullable(),
   location: option.nullable(),
-  display: option.nullable(),
 });
 export type PinFormValues = z.infer<typeof pinSchema>;
 
@@ -44,7 +43,6 @@ export const emptyValues: PinFormValues = {
   themes: [],
   event: null,
   location: null,
-  display: null,
 };
 
 export function valuesFromPin(pin: PinDetail): PinFormValues {
@@ -59,7 +57,6 @@ export function valuesFromPin(pin: PinDetail): PinFormValues {
     themes: pin.themes.map((t) => ({ id: t.id, label: t.name })),
     event: ref(pin.event),
     location: pin.acquisition_location ? { id: pin.acquisition_location.id, label: placeLabel(pin.acquisition_location) } : null,
-    display: ref(pin.display_location),
   };
 }
 
@@ -76,7 +73,6 @@ export function toPayload(v: PinFormValues): PinWrite {
     theme_ids: v.themes.map((t) => t.id),
     event_id: v.event?.id ?? null,
     acquisition_location_id: v.location?.id ?? null,
-    display_location_id: v.display?.id ?? null,
   };
 }
 
@@ -90,7 +86,6 @@ const FIELD_FOR: Record<string, keyof PinFormValues> = {
   theme_ids: "themes",
   event_id: "event",
   acquisition_location_id: "location",
-  display_location_id: "display",
 };
 
 /** Puts API field errors onto the matching inputs; returns true if any were mapped. */
@@ -237,23 +232,7 @@ export function PinFields({ form, excludeId }: { form: UseFormReturn<PinFormValu
       </section>
 
       <section className="space-y-4">
-        <SectionLabel>Where it lives</SectionLabel>
-        <Field label="Display location" htmlFor="display" error={errors.display?.message}>
-          <Controller
-            control={control}
-            name="display"
-            render={({ field }) => (
-              <EntityPicker
-                id="display"
-                resource="displays"
-                allowCreate={false}
-                value={field.value}
-                onChange={field.onChange}
-                placeholder="Choose a banner, board…"
-              />
-            )}
-          />
-        </Field>
+        <SectionLabel>Notes</SectionLabel>
         <Field label="Personal notes" htmlFor="personal_notes">
           <Textarea id="personal_notes" rows={3} placeholder="e.g. Bought from the artist at her booth" {...register("personal_notes")} />
         </Field>

@@ -119,9 +119,6 @@ def make(client):
         def event(self, name="Fan Expo 2023", location_id=None, start_date=None):
             return self._post("/api/events", name=name, location_id=location_id, start_date=start_date)
 
-        def display(self, name="Blue banner", type="banner"):
-            return self._post("/api/displays", name=name, type=type)
-
         def pin(self, name="Moon Rabbit", **fields):
             return self._post("/api/pins", name=name, **fields)
 

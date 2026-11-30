@@ -1,8 +1,10 @@
 # Pin Collector — guide for Claude Code
 
-A web app for managing one enamel pin collection (~250 pins on 4 banners). One shared login
+A web app for managing one enamel pin collection (~250 pins). One shared login
 for two people, mobile-first, installable as a PWA. Live at https://pin-collector-3a5f.onrender.com/.
-Source of truth for requirements: `Enamel Pin Collection Manager - Requirements v4.2.docx`.
+Source of truth for requirements: `Enamel Pin Collection Manager - Requirements v4.2.docx`,
+with one later decision overriding it: **physical displays are out of scope** (removed in
+migration 0002). Track only the collection and its entities, never where a pin is displayed.
 
 ## Stack and layout
 
@@ -75,17 +77,18 @@ Real data (182 pins with photos) is in production.
 Still stubbed (`501`) or missing, in the agreed order:
 1. Data cleanup in the app (no code): merge duplicate themes (Charzard/Charizard, Cat/Cats,
    Flower/Flowers, lowercase variants) and Brands into Brands & Logos.
-2. Bulk update (assign display/event/artist/category/location, add/remove themes for a
-   gallery selection) and the Displays screen (assign the 4 banners). Batch add.
+2. Bulk update (assign artist/category/event/location, add/remove themes for a gallery
+   selection). Batch add.
 3. Dashboard/stats screen, search suggestions (`/search/suggest`), artist avatar and
-   display photo uploads, password change + signed-in devices, PWA/mobile polish.
+   password change + signed-in devices, PWA/mobile polish.
 
 ## Gotchas
 
 - Render's `DATABASE_URL` is `postgres://…`; Settings normalises it to `postgresql+psycopg://`
   and `alembic/env.py` uses the normalised URL.
 - Never commit `backend/import.env`, `backend/import/` (seed photos) or `backend/backups/`.
-- Backups only restore into the same Alembic revision. A new migration means old backups need
-  a conversion path before they can be restored.
+- Backups restore into the same Alembic revision, or an older one listed in
+  `data_ops.LEGACY_REVISIONS` with what to drop. A migration that changes collection tables
+  must add an entry there (or a real conversion) so existing backups stay restorable.
 - Test media lives in one temp folder for the whole session; tests that count stored files
   call `get_storage().wipe()` first.

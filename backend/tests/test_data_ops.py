@@ -33,11 +33,10 @@ def seed(client, make):
     artist = make.artist("Mika Studio")
     r = client.put(f"/api/artists/{artist['id']}/links", json=[{"label": "Etsy", "url": "https://mika.etsy.com"}])
     assert r.status_code == 200, r.text
-    disp = make.display("Blue banner")
     a = make.pin(
         "Moon Rabbit", description="glow", category_id=cat["id"], theme_ids=[fox["id"], moon["id"]],
         artist_id=artist["id"], acquisition_date="2023-06-10", acquisition_location_id=loc["id"],
-        event_id=ev["id"], display_location_id=disp["id"], personal_notes="=HYPERLINK(\"x\")",
+        event_id=ev["id"], personal_notes="=HYPERLINK(\"x\")",
     )
     b = make.pin("Sleepy Fox", theme_ids=[fox["id"]])
     upload(client, a["id"])
@@ -86,7 +85,8 @@ def test_csv_export_all_and_filtered(client, make):
     assert (moon["artist"], moon["location"], moon["city"], moon["country"]) == (
         "Mika Studio", "Expo Center", "Portland", "United States"
     )
-    assert (moon["event"], moon["display"], moon["acquisition_date"]) == ("Fan Expo 2023", "Blue banner", "2023-06-10")
+    assert (moon["event"], moon["acquisition_date"]) == ("Fan Expo 2023", "2023-06-10")
+    assert "display" not in moon
     assert moon["photo_count"] == "2" and moon["id"] == a["id"]
     assert moon["notes"].startswith("'=")  # formula injection neutralised
 
@@ -231,3 +231,42 @@ def test_delete_requires_confirmation(client, make):
     r = client.request("DELETE", "/api/collection", json={"confirm": "delete"})
     assert r.status_code == 422
     assert client.get("/api/pins").json()["total"] == 2
+
+
+def test_restores_backup_from_before_displays_were_removed(client, make):
+    """Backups made at schema 0001 carry display data; it's dropped on restore."""
+    seed(client, make)
+    before = snapshot(client)
+    display_id = "11111111-1111-1111-1111-111111111111"
+
+    def as_0001(files):
+        m = json.loads(files["manifest.json"])
+        m["schema_revision"] = "0001_initial_schema"
+        files["manifest.json"] = json.dumps(m).encode()
+        files["data/display_locations.json"] = json.dumps([{
+            "id": display_id, "name": "Blue banner", "type": "Banner", "room": None, "description": None,
+            "photo_key": None, "sort_order": 0,
+            "created_at": "2026-11-30T00:00:00+00:00", "updated_at": "2026-11-30T00:00:00+00:00",
+        }]).encode()
+        pins = json.loads(files["data/pins.json"])
+        for p in pins:
+            p["display_location_id"] = display_id
+        files["data/pins.json"] = json.dumps(pins).encode()
+
+    old = _rewrite(backup_zip(client), as_0001)
+    client.request("DELETE", "/api/collection", json={"confirm": "DELETE"})
+    r = restore(client, old)
+    assert r.status_code == 200, r.text
+    assert snapshot(client) == before
+
+
+def test_rejects_unknown_schema_revision(client, make):
+    seed(client, make)
+
+    def future(files):
+        m = json.loads(files["manifest.json"])
+        m["schema_revision"] = "9999_future"
+        files["manifest.json"] = json.dumps(m).encode()
+
+    r = restore(client, _rewrite(backup_zip(client), future))
+    assert r.status_code == 422 and r.json()["code"] == "schema_mismatch"

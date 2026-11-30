@@ -11,9 +11,6 @@ class StatsSummary(BaseModel):
     pins_without_artist: int
     categories_in_use: int
     themes_in_use: int
-    displays: int
-    pins_displayed: int
-    unassigned_pins: int
     pins_needing_photo: int
 
 
@@ -25,7 +22,7 @@ class Bucket(BaseModel):
 
 
 class Distribution(BaseModel):
-    by: Literal["category", "theme", "artist", "display"]
+    by: Literal["category", "theme", "artist"]
     total_pins: int
     sums_to_total: bool
     buckets: list[Bucket]

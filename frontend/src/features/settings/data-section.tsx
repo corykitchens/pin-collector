@@ -168,7 +168,7 @@ function RestoreDialog({ open, onClose }: { open: boolean; onClose: () => void }
     >
       <div className="space-y-4 text-sm">
         <p>
-          Every pin, photo, category, theme, artist, place, event and display will be <strong>replaced</strong> by
+          Every pin, photo, category, theme, artist, place and event will be <strong>replaced</strong> by
           what's in the backup. Anything added since that backup is lost. Your account and sign-ins are kept.
         </p>
         <div className="flex items-center justify-between gap-3 rounded-lg bg-muted p-3">
@@ -250,7 +250,7 @@ function DeleteDialog({ open, onClose }: { open: boolean; onClose: () => void })
     >
       <div className="space-y-4 text-sm">
         <p>
-          This permanently deletes every pin and photo, and every category, theme, artist, place, event and display.
+          This permanently deletes every pin and photo, and every category, theme, artist, place and event.
           It can't be undone except by restoring a backup.
         </p>
         <div className="flex items-center justify-between gap-3 rounded-lg bg-muted p-3">

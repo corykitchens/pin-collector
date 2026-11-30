@@ -77,9 +77,8 @@ def test_deleting_pin_removes_files(client, make):
 def test_stats(client, make):
     animals, travel = make.category("Animals"), make.category("Travel")
     fox, japan = make.theme("Foxes"), make.theme("Japan")
-    artist, disp = make.artist(), make.display()
-    make.pin(name="a", category_id=animals["id"], theme_ids=[fox["id"], japan["id"]], artist_id=artist["id"],
-             display_location_id=disp["id"])
+    artist = make.artist()
+    make.pin(name="a", category_id=animals["id"], theme_ids=[fox["id"], japan["id"]], artist_id=artist["id"])
     make.pin(name="b", category_id=animals["id"], theme_ids=[fox["id"]])
     make.pin(name="c", category_id=travel["id"])
     make.pin(name="d")
@@ -88,7 +87,8 @@ def test_stats(client, make):
     assert s["total_pins"] == 4 and s["added_this_month"] == 4
     assert s["artists"] == 1 and s["pins_without_artist"] == 3
     assert s["categories_in_use"] == 2 and s["themes_in_use"] == 2
-    assert s["pins_displayed"] == 1 and s["unassigned_pins"] == 3 and s["pins_needing_photo"] == 4
+    assert s["pins_needing_photo"] == 4
+    assert "unassigned_pins" not in s
 
     d = client.get("/api/stats/distribution", params={"by": "category"}).json()
     assert d["sums_to_total"] is True

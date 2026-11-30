@@ -24,7 +24,7 @@ from pathlib import Path
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models import Artist, ArtistLink, Category, DisplayLocation, Event, Location, Pin, PinPhoto, Theme
+from app.models import Artist, ArtistLink, Category, Event, Location, Pin, PinPhoto, Theme
 from app.services.images import derivative_keys, process_image
 from app.services.storage import Storage
 from app.services.workbook import Plan, photo_uuid
@@ -152,11 +152,6 @@ def apply_plan(
             if e.location and ev.location is None:
                 ev.location = locations[e.location]
 
-        disps = _by_name(db, DisplayLocation)
-        displays = {}
-        for k, d in plan.displays.items():
-            kind = None if k in disps else ("Banner" if "banner" in k else "Display")  # keep an existing type
-            displays[k] = _upsert(db, result, "displays", disps, k, DisplayLocation, d.name, type=kind)
         db.flush()
 
         # --- pins -------------------------------------------------------------
@@ -174,7 +169,6 @@ def apply_plan(
                 acquisition_date=row.acquisition_date,
                 acquisition_location=locations.get(row.location) if row.location else None,
                 event=events.get(row.event) if row.event else None,
-                display_location=displays.get(row.display) if row.display else None,
                 personal_notes=row.notes,
             )
             if pin is None:

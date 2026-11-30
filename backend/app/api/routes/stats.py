@@ -5,12 +5,12 @@ from fastapi import APIRouter, Query
 from sqlalchemy import distinct, exists, func, select
 
 from app.api.deps import DB
-from app.models import Artist, Category, DisplayLocation, Pin, PinPhoto, Theme, pin_themes
+from app.models import Artist, Category, Pin, PinPhoto, Theme, pin_themes
 from app.schemas.stats import Bucket, Distribution, StatsSummary
 
 router = APIRouter(prefix="/stats", tags=["stats"])
 
-EMPTY_LABEL = {"category": "No category", "artist": "No artist", "display": "Unassigned"}
+EMPTY_LABEL = {"category": "No category", "artist": "No artist"}
 
 
 def _count(db: DB, *where) -> int:
@@ -21,7 +21,6 @@ def _count(db: DB, *where) -> int:
 def summary(db: DB) -> StatsSummary:
     month_start = datetime.now(UTC).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     total = _count(db)
-    unassigned = _count(db, Pin.display_location_id.is_(None))
     return StatsSummary(
         total_pins=total,
         added_this_month=_count(db, Pin.created_at >= month_start),
@@ -29,9 +28,6 @@ def summary(db: DB) -> StatsSummary:
         pins_without_artist=_count(db, Pin.artist_id.is_(None)),
         categories_in_use=db.scalar(select(func.count(distinct(Pin.category_id))).where(Pin.category_id.is_not(None))) or 0,
         themes_in_use=db.scalar(select(func.count(distinct(pin_themes.c.theme_id)))) or 0,
-        displays=db.scalar(select(func.count()).select_from(DisplayLocation)) or 0,
-        pins_displayed=total - unassigned,
-        unassigned_pins=unassigned,
         pins_needing_photo=_count(db, ~exists().where(PinPhoto.pin_id == Pin.id)),
     )
 
@@ -39,7 +35,7 @@ def summary(db: DB) -> StatsSummary:
 @router.get("/distribution", response_model=Distribution)
 def distribution(
     db: DB,
-    by: Literal["category", "theme", "artist", "display"],
+    by: Literal["category", "theme", "artist"],
     limit: Annotated[int, Query(ge=1, le=50)] = 10,
 ) -> Distribution:
     total = _count(db)
@@ -54,7 +50,6 @@ def distribution(
         model, fk = {
             "category": (Category, Pin.category_id),
             "artist": (Artist, Pin.artist_id),
-            "display": (DisplayLocation, Pin.display_location_id),
         }[by]
         rows = db.execute(
             select(model.id, model.name, func.count(Pin.id)).join(Pin, fk == model.id).group_by(model.id)

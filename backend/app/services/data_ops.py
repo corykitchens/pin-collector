@@ -38,9 +38,17 @@ from app.services.storage import Storage, StorageError, validate_key
 APP_VERSION = "0.1.0"
 BACKUP_FORMAT = 1
 ACCOUNT_TABLES = {"users", "sessions"}
-MEDIA_KEY = re.compile(r"^(pins|artists|displays)/[0-9a-f-]{36}(/[0-9a-f-]{36})?/[a-z]+\.(jpg|png|webp)$")
+MEDIA_KEY = re.compile(r"^(pins|artists)/[0-9a-f-]{36}(/[0-9a-f-]{36})?/[a-z]+\.(jpg|png|webp)$")
 MAX_JSON_BYTES = 200 * 1024 * 1024
 MAX_MEMBERS = 500_000
+
+
+# Backups from older schema revisions that can still be restored, with what to leave out
+# so they fit the current schema: (tables dropped, {table: columns dropped}).
+LEGACY_REVISIONS: dict[str, tuple[set[str], dict[str, set[str]]]] = {
+    # 0002 removed physical displays; their assignments are simply not restored.
+    "0001_initial_schema": ({"display_locations"}, {"pins": {"display_location_id"}}),
+}
 
 
 class DataError(Exception):
@@ -74,7 +82,7 @@ def stamp() -> str:
 
 CSV_COLUMNS = [
     "name", "description", "category", "themes", "artist", "acquisition_date", "location", "city",
-    "country", "event", "display", "notes", "photo_count", "id", "created_at", "updated_at",
+    "country", "event", "notes", "photo_count", "id", "created_at", "updated_at",
 ]
 _FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
 
@@ -94,7 +102,6 @@ def export_csv(db: Session, filters: PinFilters) -> str:
     stmt = _apply_sort(select(Pin).where(*filter_conditions(filters)), filters).options(
         selectinload(Pin.category), selectinload(Pin.artist), selectinload(Pin.themes),
         selectinload(Pin.acquisition_location), selectinload(Pin.event),
-        selectinload(Pin.display_location),
     )
     out = io.StringIO()
     out.write("﻿")  # BOM so Excel opens UTF-8 correctly
@@ -108,7 +115,6 @@ def export_csv(db: Session, filters: PinFilters) -> str:
             pin.acquisition_date, pin.acquisition_location.name if pin.acquisition_location else None,
             loc.city if loc else None, loc.country if loc else None,
             pin.event.name if pin.event else None,
-            pin.display_location.name if pin.display_location else None,
             pin.personal_notes, photo_counts.get(pin.id, 0), pin.id,
             pin.created_at, pin.updated_at,
         )])
@@ -140,10 +146,9 @@ def referenced_keys(data: dict[str, list[dict]]) -> list[str]:
     keys: list[str] = []
     for row in data.get("pin_photos", []):
         keys += derivative_keys(row["storage_key"])
-    for table, column in (("artists", "profile_image_key"), ("display_locations", "photo_key")):
-        for row in data.get(table, []):
-            if row.get(column):
-                keys += derivative_keys(row[column])
+    for row in data.get("artists", []):
+        if row.get("profile_image_key"):
+            keys += derivative_keys(row["profile_image_key"])
     return list(dict.fromkeys(keys))
 
 
@@ -293,9 +298,7 @@ def read_backup(zf: zipfile.ZipFile, max_total_bytes: int) -> tuple[dict, dict[s
         if name == "manifest.json":
             manifest_info = info
         elif m := re.fullmatch(r"data/([a-z_]+)\.json", name):
-            if m.group(1) not in tables:
-                raise DataError(f"Unexpected table in backup: {m.group(1)}")
-            data_members[m.group(1)] = info
+            data_members[m.group(1)] = info  # checked against the schema once the manifest is read
         elif name.startswith("media/"):
             key = name[len("media/"):]
             try:
@@ -318,12 +321,22 @@ def read_backup(zf: zipfile.ZipFile, max_total_bytes: int) -> tuple[dict, dict[s
         raise DataError("This isn't a Pin Collector backup")
     if manifest.get("format") != BACKUP_FORMAT:
         raise DataError(f"Unsupported backup format {manifest.get('format')!r}")
-    if manifest.get("schema_revision") != schema_revision():
+    revision = manifest.get("schema_revision")
+    if revision == schema_revision():
+        dropped_tables, dropped_columns = set(), {}
+    elif revision in LEGACY_REVISIONS:
+        dropped_tables, dropped_columns = LEGACY_REVISIONS[revision]
+    else:
         raise DataError(
-            f"This backup was made by a different version of the app (schema {manifest.get('schema_revision')}, "
+            f"This backup was made by a different version of the app (schema {revision}, "
             f"this app is {schema_revision()})",
             code="schema_mismatch",
         )
+    for name in list(data_members):
+        if name in dropped_tables:
+            del data_members[name]
+        elif name not in tables:
+            raise DataError(f"Unexpected table in backup: {name}")
     missing_tables = set(tables) - set(data_members)
     if missing_tables:
         raise DataError(f"The backup is missing tables: {', '.join(sorted(missing_tables))}")
@@ -338,7 +351,8 @@ def read_backup(zf: zipfile.ZipFile, max_total_bytes: int) -> tuple[dict, dict[s
             raise DataError(f"data/{name}.json is unreadable") from e
         if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
             raise DataError(f"data/{name}.json must be a list of rows")
-        data[name] = [_convert(tables[name], r) for r in rows]
+        drop = dropped_columns.get(name, set())
+        data[name] = [_convert(tables[name], {k: v for k, v in r.items() if k not in drop}) for r in rows]
     return manifest, data, media
 
 
