@@ -32,6 +32,7 @@ import type {
   PinWrite,
   Ref,
   RestoreOut,
+  SessionInfo,
   StorageUsage,
   Term,
   UsageOut,
@@ -87,6 +88,27 @@ export function useLogout() {
       qc.clear();
       qc.setQueryData(keys.me, null);
     },
+  });
+}
+
+export function useSessions() {
+  return useQuery({ queryKey: ["auth", "sessions"], queryFn: () => api.get<SessionInfo[]>("/auth/sessions") });
+}
+
+export function useRevokeSession() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: UUID) => api.delete(`/auth/sessions/${id}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["auth", "sessions"] }),
+  });
+}
+
+/** Signs out every other device; this one gets a fresh session cookie. */
+export function useChangePassword() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { current_password: string; new_password: string }) => api.post<void>("/auth/change-password", body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["auth", "sessions"] }),
   });
 }
 

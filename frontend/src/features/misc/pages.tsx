@@ -2,11 +2,10 @@
 
 import { ChevronRight, Construction } from "lucide-react";
 import type { ReactNode } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link } from "react-router";
 
-import { useLogout, useMe } from "@/api/queries";
-import { Button } from "@/components/ui/button";
 import { Card, EmptyState, SectionLabel } from "@/components/ui/misc";
+import { AccountSection } from "@/features/settings/account-section";
 import { DataSection } from "@/features/settings/data-section";
 import { useDefaultSort, useGalleryLayout, useTheme, type PinSortKey } from "@/lib/preferences";
 import { cn } from "@/lib/utils";
@@ -81,9 +80,6 @@ export function SettingsPage() {
   const [theme, setTheme] = useTheme();
   const [layout, setLayout] = useGalleryLayout();
   const [sort, setSort] = useDefaultSort();
-  const me = useMe();
-  const logout = useLogout();
-  const navigate = useNavigate();
 
   return (
     <>
@@ -115,17 +111,7 @@ export function SettingsPage() {
           </div>
         </Card>
         <DataSection />
-        <Card className="space-y-3 p-4">
-          <SectionLabel>Account</SectionLabel>
-          <p className="text-sm text-muted-foreground">Signed in as {me.data?.email}</p>
-          <Button
-            variant="outline"
-            onClick={() => logout.mutate(undefined, { onSettled: () => navigate("/login", { replace: true }) })}
-          >
-            Sign out
-          </Button>
-          <p className="text-xs text-muted-foreground">Password and signed-in devices arrive in a later step.</p>
-        </Card>
+        <AccountSection />
       </div>
     </>
   );

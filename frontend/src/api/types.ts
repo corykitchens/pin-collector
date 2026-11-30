@@ -170,6 +170,14 @@ export interface Me {
   email: string;
 }
 
+export interface SessionInfo {
+  id: UUID;
+  device: string;
+  created_at: string;
+  last_seen_at: string;
+  current: boolean;
+}
+
 /** Resources that share the lookup pattern (requirements 12.6). */
 export type LookupResource = "artists" | "categories" | "themes" | "locations" | "events";
 
