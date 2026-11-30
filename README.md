@@ -73,6 +73,47 @@ docker compose run --rm migrate           # stage 1 migration check
 Plan names in `render.yaml` follow Render's Blueprint spec at the time of writing; check
 https://render.com/docs/blueprint-spec and current pricing before the first deploy.
 
+## Bulk import (seed spreadsheet + photos)
+
+`python -m app.cli import-workbook <file.xlsx> --photos <folder>` reads the seed workbook
+(tabs: Pins, Categories, Themes, Artists, Locations, Events) and uploads each pin's photos
+through the same pipeline as the app (orientation fix, GPS strip, 2560 px cap, thumbnails).
+
+* **Dry run by default.** It validates the sheet, finds every photo, then runs the whole
+  database import in a transaction and rolls it back, printing exactly what would change.
+  `--commit` does it for real (asks for `yes`; `--yes` skips the prompt).
+* **All or nothing.** Any failure rolls the database back and deletes the files it uploaded.
+* **Safe to re-run.** Pins keep a stable id derived from their first photo's file name, and
+  everything else matches by name (case-insensitive). Filled-in cells update the app; empty
+  cells leave existing values alone; a filled themes cell replaces the pin's themes; photos
+  already imported are skipped. So: import now, fill in artist/event/location columns later,
+  run it again.
+* `photos` holds one or more file names separated by `;`; `.jpg` is assumed when there's no
+  extension; matching is case-insensitive and searches subfolders. The first photo is primary.
+* Categories and themes that no pin uses are skipped (they're usually renamed leftovers);
+  `--include-unused` keeps them. `--no-photos` imports data only. `--sheet` picks another tab.
+* Warnings (year-only dates, near-duplicate themes, unknown categories…) don't block the import.
+  Errors do: missing photo files, unreadable images, pins without names, a photo used twice.
+
+**1. Rehearse locally.** Put the files in `backend/import/` (git-ignored):
+
+    backend/import/seed.xlsx
+    backend/import/photos/20261129_143913.jpg …
+
+    docker compose up -d --build db api
+    docker compose run --rm api python -m app.cli import-workbook import/seed.xlsx --photos import/photos
+    docker compose run --rm api python -m app.cli import-workbook import/seed.xlsx --photos import/photos --commit
+
+Check the result at http://localhost:5173. `docker compose down -v` wipes it to try again.
+
+**2. Import into production.** Copy `backend/import.env.example` to `backend/import.env`
+and fill in the Render *External Database URL* and the R2 settings, then:
+
+    docker compose run --rm import-prod import/seed.xlsx --photos import/photos
+    docker compose run --rm import-prod import/seed.xlsx --photos import/photos --commit
+
+The dry run prints the target database host and bucket. Check them before committing.
+
 ## API implementation status
 
 | Area | Status |
@@ -89,7 +130,7 @@ https://render.com/docs/blueprint-spec and current pricing before the first depl
 | Artist avatar / display photo upload | ⏳ Stub (501) |
 | Search suggestions | ⏳ Stub (501) |
 | CSV export, backup, restore, delete collection | ⏳ Stub (501) |
-| CLI import-csv | ⏳ Stub |
+| CLI import-workbook (seed spreadsheet + photos) | ✅ Implemented |
 
 Stubs are real routes with their final request/response schemas, so the OpenAPI spec (and the
 TypeScript types generated from it in stage 3) are already complete.

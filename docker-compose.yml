@@ -4,6 +4,8 @@
 #   docker compose run --rm test         backend test suite (uses database pins_test)
 #   docker compose run --rm migrate      stage 1 migration check
 #   docker compose exec api python -m app.cli create-user --email you@example.com
+#   docker compose run --rm api python -m app.cli import-workbook import/seed.xlsx --photos import/photos
+#   docker compose run --rm import-prod import/seed.xlsx --photos import/photos   (production; see README)
 #   docker compose down -v               stop and DELETE the dev database
 
 name: pin-collector
@@ -70,6 +72,18 @@ services:
     volumes:
       - ./backend:/app
     command: ["pytest", "-q"]
+    profiles: ["tools"]
+
+  # One-off import into PRODUCTION (Render Postgres + R2). Settings come from
+  # backend/import.env (copy import.env.example). Dry run unless you add --commit.
+  import-prod:
+    build: ./backend
+    env_file:
+      - path: ./backend/import.env
+        required: false
+    volumes:
+      - ./backend:/app
+    entrypoint: ["python", "-m", "app.cli", "import-workbook"]
     profiles: ["tools"]
 
   migrate:
