@@ -57,7 +57,6 @@ export function AddPinPage() {
             event: values.event,
             location: values.location,
             acquisition_date: values.acquisition_date,
-            display: values.display,
           };
           form.reset(keep);
           photos.reset();

@@ -14,7 +14,7 @@ from typing import Protocol
 from app.core.config import Settings, get_settings
 
 CHUNK = 64 * 1024
-ALLOWED_PREFIXES = ("pins/", "artists/", "displays/")
+ALLOWED_PREFIXES = ("pins/", "artists/")
 
 
 class StorageError(Exception):

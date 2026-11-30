@@ -1,6 +1,6 @@
 /**
- * Search-or-create field for artists, categories, themes, locations, events and
- * displays (requirements 7.4). Inline creation that hits `409 name_taken` quietly
+ * Search-or-create field for artists, categories, themes, locations and events
+ * (requirements 7.4). Inline creation that hits `409 name_taken` quietly
  * selects the existing record.
  */
 

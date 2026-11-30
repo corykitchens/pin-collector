@@ -1,6 +1,6 @@
 /** Bottom navigation on phones, left sidebar on desktop (requirements 7.1). */
 
-import { BarChart3, Grid2x2, LayoutPanelTop, MoreHorizontal, Plus } from "lucide-react";
+import { BarChart3, Grid2x2, MoreHorizontal, Palette, Plus } from "lucide-react";
 import { NavLink, Outlet, ScrollRestoration } from "react-router";
 
 import { cn } from "@/lib/utils";
@@ -9,12 +9,11 @@ const NAV = [
   { to: "/pins", label: "Collection", icon: Grid2x2 },
   { to: "/dashboard", label: "Dashboard", icon: BarChart3 },
   { to: "/add", label: "Add", icon: Plus, primary: true },
-  { to: "/displays", label: "Displays", icon: LayoutPanelTop },
+  { to: "/artists", label: "Artists", icon: Palette },
   { to: "/more", label: "More", icon: MoreHorizontal },
 ];
 
 const MANAGE = [
-  { to: "/artists", label: "Artists" },
   { to: "/categories", label: "Categories" },
   { to: "/themes", label: "Themes" },
   { to: "/locations", label: "Locations" },

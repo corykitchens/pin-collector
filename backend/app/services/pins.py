@@ -10,7 +10,6 @@ from app.core.errors import APIError
 from app.models import (
     Artist,
     Category,
-    DisplayLocation,
     Event,
     Location,
     Pin,
@@ -34,8 +33,6 @@ def filter_conditions(f: PinFilters) -> list:
         conds.append(Pin.artist_id.in_(f.artist_id))
     if f.event_id:
         conds.append(Pin.event_id.in_(f.event_id))
-    if f.display_id:
-        conds.append(Pin.display_location_id.in_(f.display_id))
     if f.location_id:
         # The pin's own location, or its event's location when the pin has none.
         via_event = select(Event.id).where(Event.location_id.in_(f.location_id))
@@ -56,8 +53,6 @@ def filter_conditions(f: PinFilters) -> list:
             conds.append(Pin.id.in_(having_all))
         else:
             conds.append(Pin.id.in_(select(pin_themes.c.pin_id).where(pin_themes.c.theme_id.in_(f.theme_id))))
-    if f.unassigned:
-        conds.append(Pin.display_location_id.is_(None))
     if f.no_artist:
         conds.append(Pin.artist_id.is_(None))
     if f.no_category:
@@ -118,7 +113,6 @@ DETAIL_LOAD = (
     *SUMMARY_LOAD,
     joinedload(Pin.acquisition_location),
     joinedload(Pin.event).joinedload(Event.location),
-    joinedload(Pin.display_location),
 )
 
 
@@ -142,7 +136,6 @@ REFS = {
     "artist_id": (Artist, "Artist"),
     "acquisition_location_id": (Location, "Location"),
     "event_id": (Event, "Event"),
-    "display_location_id": (DisplayLocation, "Display location"),
 }
 
 

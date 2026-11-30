@@ -1,9 +1,9 @@
-"""Artists, categories, themes, locations, events, displays."""
+"""Artists, categories, themes, locations, events."""
 
 from datetime import date, datetime
 from uuid import UUID
 
-from pydantic import AnyHttpUrl, BaseModel, Field, field_validator, model_validator
+from pydantic import AnyHttpUrl, BaseModel, field_validator, model_validator
 
 from app.schemas.common import APIModel, LocationRef, Name50, Name100, Name200, Short100
 
@@ -181,45 +181,3 @@ class EventUpdate(BaseModel):
     def _guard(self) -> "EventUpdate":
         _fields_set_name_guard(self, "name")
         return self
-
-
-# ---------- display locations ----------
-
-class DisplayOut(APIModel):
-    id: UUID
-    name: str
-    type: str
-    room: str | None
-    description: str | None
-    photo_url: str | None = None
-    sort_order: int
-    pin_count: int = 0
-
-
-class DisplayList(BaseModel):
-    items: list[DisplayOut]
-    unassigned_count: int
-
-
-class DisplayCreate(BaseModel):
-    id: UUID | None = None
-    name: Name200
-    type: Name50
-    room: Short100 | None = None
-    description: str | None = None
-
-
-class DisplayUpdate(BaseModel):
-    name: Name200 | None = None
-    type: Name50 | None = None
-    room: Short100 | None = None
-    description: str | None = None
-
-    @model_validator(mode="after")
-    def _guard(self) -> "DisplayUpdate":
-        _fields_set_name_guard(self, "name", "type")
-        return self
-
-
-class DisplayOrderIn(BaseModel):
-    display_ids: list[UUID] = Field(..., min_length=1)

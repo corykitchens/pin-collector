@@ -4,14 +4,12 @@ from app.models.pin import Pin, PinPhoto, pin_themes  # noqa: F401  (first: defi
 from app.models.artist import Artist, ArtistLink  # noqa: F401
 from app.models.taxonomy import Category, Theme  # noqa: F401
 from app.models.place import Event, Location  # noqa: F401
-from app.models.display import DisplayLocation  # noqa: F401
 from app.models.auth import User, UserSession  # noqa: F401
 
 __all__ = [
     "Artist",
     "ArtistLink",
     "Category",
-    "DisplayLocation",
     "Event",
     "Location",
     "Pin",

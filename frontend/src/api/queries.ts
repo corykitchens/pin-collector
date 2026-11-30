@@ -15,8 +15,6 @@ import type {
   ArtistDetail,
   ArtistSummary,
   DeleteCollectionOut,
-  Display,
-  DisplayList,
   Event,
   Location,
   LookupResource,
@@ -47,7 +45,6 @@ export const keys = {
   lookup: (r: LookupResource) => [r] as const,
   lookupSearch: (r: LookupResource, q: string) => [r, "search", q] as const,
   lookupOne: (r: LookupResource, id: UUID) => [r, "one", id] as const,
-  displays: ["displays", "all"] as const,
   usage: (r: string, id: UUID) => [r, "usage", id] as const,
   storage: ["storage", "usage"] as const,
 };
@@ -121,10 +118,7 @@ export function useSimilarPins(name: string, excludeId?: UUID) {
 }
 
 function invalidatePins(qc: QueryClient) {
-  return Promise.all([
-    qc.invalidateQueries({ queryKey: keys.pins }),
-    qc.invalidateQueries({ queryKey: keys.displays }),
-  ]);
+  return qc.invalidateQueries({ queryKey: keys.pins });
 }
 
 export function useCreatePin() {
@@ -212,16 +206,9 @@ export function toOption(resource: LookupResource, item: Ref & Record<string, un
   return { id: item.id, label: item.name };
 }
 
-type LookupItem = Term | ArtistSummary | Location | Event | Display;
+type LookupItem = Term | ArtistSummary | Location | Event;
 
 async function searchLookup(resource: LookupResource, q: string, signal?: AbortSignal): Promise<Option[]> {
-  if (resource === "displays") {
-    const all = await api.get<DisplayList>("/displays", undefined, signal);
-    const needle = q.trim().toLowerCase();
-    return all.items
-      .filter((d) => !needle || d.name.toLowerCase().includes(needle))
-      .map((d) => ({ id: d.id, label: d.room ? `${d.name} · ${d.room}` : d.name }));
-  }
   const page = await api.get<Page<LookupItem>>(`/${resource}`, { q: q.trim() || undefined, page_size: 20 }, signal);
   return page.items.map((i) => toOption(resource, i as unknown as Ref & Record<string, unknown>));
 }
@@ -237,10 +224,6 @@ export function useLookupSearch(resource: LookupResource, q: string, enabled = t
 }
 
 async function fetchOne(resource: LookupResource, id: UUID): Promise<Option> {
-  if (resource === "displays") {
-    const d = await api.get<Display>(`/displays/${id}`);
-    return { id: d.id, label: d.name };
-  }
   const item = await api.get<Ref & Record<string, unknown>>(`/${resource}/${id}`);
   return toOption(resource, item);
 }
@@ -271,14 +254,6 @@ export function useCategories() {
     queryKey: keys.lookup("categories"),
     queryFn: () => api.get<Page<Term>>("/categories", { page_size: 500 }).then((p) => p.items),
     staleTime: 60_000,
-  });
-}
-
-export function useDisplays() {
-  return useQuery({
-    queryKey: keys.displays,
-    queryFn: () => api.get<DisplayList>("/displays"),
-    staleTime: 30_000,
   });
 }
 
@@ -339,7 +314,7 @@ export function useDeleteCollection() {
 
 // ---------- management screens ----------
 
-export type ManagedResource = Exclude<LookupResource, "displays">;
+export type ManagedResource = LookupResource;
 
 /** Whole list for a management screen (collections are small: hundreds at most). */
 export function useLookupList<T>(resource: ManagedResource, q: string, sort: string) {

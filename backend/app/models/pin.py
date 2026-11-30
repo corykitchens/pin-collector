@@ -27,7 +27,6 @@ from app.db.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
 
 if TYPE_CHECKING:
     from app.models.artist import Artist
-    from app.models.display import DisplayLocation
     from app.models.place import Event, Location
     from app.models.taxonomy import Category, Theme
 
@@ -78,10 +77,6 @@ class Pin(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         ForeignKey("events.id", ondelete="SET NULL"), index=True
     )
 
-    # Current location only; no movement history. NULL = unassigned.
-    display_location_id: Mapped[uuid.UUID | None] = mapped_column(
-        ForeignKey("display_locations.id", ondelete="SET NULL"), index=True
-    )
 
     personal_notes: Mapped[str | None] = mapped_column(Text)
 
@@ -91,9 +86,6 @@ class Pin(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         back_populates="pins"
     )
     event: Mapped[Event | None] = relationship(back_populates="pins")
-    display_location: Mapped[DisplayLocation | None] = relationship(
-        back_populates="pins"
-    )
     themes: Mapped[list[Theme]] = relationship(
         secondary=pin_themes, back_populates="pins", order_by="Theme.name"
     )

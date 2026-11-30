@@ -15,7 +15,7 @@ from sqlalchemy import create_engine, inspect
 insp = inspect(create_engine(os.environ["DATABASE_URL"]))
 tables = sorted(t for t in insp.get_table_names() if t != "alembic_version")
 print(f"{len(tables)} tables: {', '.join(tables)}")
-assert len(tables) == 12, f"expected 12 tables, found {len(tables)}"
+assert len(tables) == 11, f"expected 11 tables, found {len(tables)}"
 EOF
 
 step "3/5 alembic check (models vs. database: expect no differences)"

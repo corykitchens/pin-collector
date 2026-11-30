@@ -41,10 +41,10 @@ npm test               # unit tests (filters, image resize helpers)
 Built so far (stage 3, steps 1–3):
 - Sign-in, session handling, bottom navigation (phones) / sidebar (desktop), installable on the home screen
 - Collection gallery: pinned search, quick category chips, filter drawer (themes any/all, artist, location,
-  event, display, tidy-up filters), removable chips, sort, cards / compact grid, infinite scroll; filters live in the URL
-- Pin Details: photos, details, Edit, Move to display, Delete
+  event, tidy-up filters), removable chips, sort, cards / compact grid, infinite scroll; filters live in the URL
+- Pin Details: photos, details, Edit, Delete
 - Add / Edit pin: photos resized in the browser (2560 px, rotation applied, metadata stripped), search-or-create
-  pickers, event pre-fills location and date, similar-name hint, "Save & add another" keeps the event/location/date/display
+  pickers, event pre-fills location and date, similar-name hint, "Save & add another" keeps the event/location/date
 - Settings: theme, gallery layout, default sort (per device), sign out
 
 API types live in `frontend/src/api/types.ts`, written to mirror the backend schemas.
@@ -142,13 +142,13 @@ can only be restored by an app at the same schema revision.
 | Auth: login, logout, me, change password, sessions, rate limiting, CSRF | ✅ Implemented |
 | Pins: gallery query (search, filters, theme any/all, sorting, paging), CRUD, idempotent create, similar names | ✅ Implemented |
 | Photos: upload pipeline, primary, order, delete; `/api/media` serving | ✅ Implemented |
-| Categories, themes, artists (+ links), locations (+ countries), events, displays (+ order, types): CRUD + `/usage` | ✅ Implemented |
+| Categories, themes, artists (+ links), locations (+ countries), events: CRUD + `/usage` | ✅ Implemented |
 | Stats: summary, distribution | ✅ Implemented |
 | Storage usage | ✅ Implemented |
 | CLI: create-user, reset-password, revoke-sessions | ✅ Implemented |
 | Batch add, bulk update | ⏳ Stub (501) |
 | Merge (categories, themes, artists) | ✅ Implemented |
-| Artist avatar / display photo upload | ⏳ Stub (501) |
+| Artist avatar upload | ⏳ Stub (501) |
 | Search suggestions | ⏳ Stub (501) |
 | CSV export, backup, restore, delete collection (+ Settings → Data screen, CLI backup/restore) | ✅ Implemented |
 | CLI import-workbook (seed spreadsheet + photos) | ✅ Implemented |

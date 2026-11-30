@@ -9,14 +9,12 @@ def test_create_and_read_pin(client, make):
     cat, theme, artist = make.category(), make.theme(), make.artist()
     loc = make.location()
     ev = make.event(location_id=loc["id"])
-    disp = make.display()
     pin = make.pin(
         name="Fox Pin",
         category_id=cat["id"],
         theme_ids=[theme["id"]],
         artist_id=artist["id"],
         event_id=ev["id"],
-        display_location_id=disp["id"],
         acquisition_date="2023-08-15",
         personal_notes="From the artist's booth",
     )
@@ -24,7 +22,7 @@ def test_create_and_read_pin(client, make):
     assert pin["category"]["name"] == "Animals"
     assert [t["name"] for t in pin["themes"]] == ["Foxes"]
     assert pin["event"]["location"]["city"] == "Portland"
-    assert pin["display_location"]["name"] == "Blue banner"
+    assert "display_location" not in pin
     assert pin["primary_photo"] is None and pin["photos"] == []
 
     detail = client.get(f"/api/pins/{pin['id']}").json()
@@ -107,12 +105,11 @@ def test_location_filter_falls_back_to_event_location(client, make):
 
 
 def test_cleanup_filters_and_sorting(client, make):
-    artist, disp = make.artist(), make.display()
-    make.pin(name="b assigned", artist_id=artist["id"], display_location_id=disp["id"])
+    artist = make.artist()
+    make.pin(name="b assigned", artist_id=artist["id"])
     make.pin(name="A loose")
 
     assert ids(client.get("/api/pins", params={"no_artist": True}).json()) == ["A loose"]
-    assert ids(client.get("/api/pins", params={"unassigned": True}).json()) == ["A loose"]
     assert client.get("/api/pins", params={"needs_photo": True}).json()["total"] == 2
     assert ids(client.get("/api/pins", params={"sort": "name"}).json()) == ["A loose", "b assigned"]
     assert ids(client.get("/api/pins", params={"sort": "artist"}).json()) == ["b assigned", "A loose"]

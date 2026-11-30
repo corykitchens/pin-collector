@@ -67,23 +67,3 @@ def test_event_dates_validated(client, make):
     ev = make.event(start_date="2026-05-02")
     r = client.patch(f"/api/events/{ev['id']}", json={"end_date": "2026-05-01"})
     assert r.status_code == 422 and "end_date" in r.json()["fields"]
-
-
-def test_displays_list_types_and_unassigned(client, make):
-    blue = make.display("Blue banner", type="banner")  # matches starter spelling
-    assert blue["type"] == "Banner"
-    make.display("Binder A", type="ita BAG")
-    assert make.display("Bag 2", type="Ita Bag")["type"] == "Ita bag"
-
-    make.pin(display_location_id=blue["id"])
-    make.pin(name="loose")
-    listing = client.get("/api/displays").json()
-    assert listing["unassigned_count"] == 1
-    assert {d["name"]: d["pin_count"] for d in listing["items"]}["Blue banner"] == 1
-
-    order = [d["id"] for d in reversed(listing["items"])]
-    r = client.put("/api/displays/order", json={"display_ids": order})
-    assert [d["id"] for d in r.json()["items"]] == order
-
-    client.delete(f"/api/displays/{blue['id']}")
-    assert client.get("/api/displays").json()["unassigned_count"] == 2

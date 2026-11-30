@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy import func, select
 
 from app.cli import main
-from app.models import Artist, Category, DisplayLocation, Event, Location, Pin, PinPhoto, Theme
+from app.models import Artist, Category, Event, Location, Pin, PinPhoto, Theme
 from app.services.seed_import import ImportFailed, apply_plan, run_import
 from app.services.storage import get_storage
 from app.services.workbook import find_photos, read_workbook
@@ -37,7 +37,7 @@ def test_import_everything(db, tmp_path):
     assert bee.artist.name == "Cremechii" and [link.url for link in bee.artist.links] == ["https://cremechii.com"]
     assert bee.acquisition_location.name == "Ghibli Museum"
     assert bee.event.name == "Kumoricon 2024" and bee.event.location.name == "Portland"
-    assert bee.display_location.name == "Banner 1" and bee.display_location.type == "Banner"
+    assert not hasattr(bee, "display_location")  # the sheet's display column is ignored
     assert bee.personal_notes == "gift"
     assert [(p.original_filename, p.is_primary, p.sort_order) for p in bee.photos] == [
         ("img_002.jpg", True, 0), ("img_003.jpg", False, 1)
@@ -94,7 +94,7 @@ def test_dry_run_changes_nothing(db, tmp_path):
     plan = read_workbook(path)
     result = apply_plan(db, plan, find_photos(plan, folder), dry_run=True)
     assert result.counts["pins"].created == 3 and result.photos_planned == 3
-    assert count(db, Pin) == 0 and count(db, Category) == 0 and count(db, DisplayLocation) == 0
+    assert count(db, Pin) == 0 and count(db, Category) == 0
 
 
 def test_failure_rolls_back_and_removes_uploads(db, tmp_path):

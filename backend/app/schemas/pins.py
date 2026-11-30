@@ -7,7 +7,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from app.schemas.common import APIModel, DisplayRef, ErrorBody, EventRef, LocationRef, Name200, Ref
+from app.schemas.common import APIModel, ErrorBody, EventRef, LocationRef, Name200, Ref
 
 
 def _not_future(v: date | None) -> date | None:
@@ -46,7 +46,6 @@ class PinDetail(PinSummary):
     personal_notes: str | None
     acquisition_location: LocationRef | None
     event: EventRef | None
-    display_location: DisplayRef | None
     photos: list[PhotoOut]
     updated_at: datetime
 
@@ -63,7 +62,6 @@ class PinCreate(BaseModel):
     acquisition_date: date | None = None
     acquisition_location_id: UUID | None = None
     event_id: UUID | None = None
-    display_location_id: UUID | None = None
     personal_notes: str | None = None
 
     _date = field_validator("acquisition_date")(_not_future)
@@ -80,7 +78,6 @@ class PinUpdate(BaseModel):
     acquisition_date: date | None = None
     acquisition_location_id: UUID | None = None
     event_id: UUID | None = None
-    display_location_id: UUID | None = None
     personal_notes: str | None = None
 
     _date = field_validator("acquisition_date")(_not_future)
@@ -111,8 +108,6 @@ class PinFilters(BaseModel):
     artist_id: list[UUID] = []
     location_id: list[UUID] = []
     event_id: list[UUID] = []
-    display_id: list[UUID] = []
-    unassigned: bool = False
     no_artist: bool = False
     no_category: bool = False
     needs_photo: bool = False
@@ -135,7 +130,6 @@ class BatchDefaults(BaseModel):
     event_id: UUID | None = None
     acquisition_location_id: UUID | None = None
     acquisition_date: date | None = None
-    display_location_id: UUID | None = None
     category_id: UUID | None = None
     theme_ids: list[UUID] | None = None
 
@@ -161,7 +155,6 @@ class BatchResponse(BaseModel):
 class BulkChanges(BaseModel):
     artist_id: UUID | None = None
     category_id: UUID | None = None
-    display_location_id: UUID | None = None
     event_id: UUID | None = None
     acquisition_location_id: UUID | None = None
     add_theme_ids: list[UUID] = []

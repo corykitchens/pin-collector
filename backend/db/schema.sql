@@ -84,21 +84,6 @@ CREATE INDEX ix_events_location_id ON events (location_id);
 CREATE INDEX ix_events_start_date  ON events (start_date DESC);
 CREATE INDEX ix_events_name_trgm   ON events USING gin (name gin_trgm_ops);
 
-CREATE TABLE display_locations (
-  id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  name         VARCHAR(200) NOT NULL,
-  type         VARCHAR(50)  NOT NULL,  -- flexible free text
-  room         VARCHAR(100),
-  description  TEXT,
-  photo_key    VARCHAR(500),
-  sort_order   INTEGER NOT NULL DEFAULT 0,
-  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
-  CONSTRAINT ck_display_locations_name_not_blank CHECK (btrim(name) <> ''),
-  CONSTRAINT ck_display_locations_type_not_blank CHECK (btrim(type) <> '')
-);
-CREATE UNIQUE INDEX uq_display_locations_name_ci ON display_locations (lower(name));
-
 -- ───────────────────────── Pins ─────────────────────────
 
 CREATE TABLE pins (
@@ -110,7 +95,6 @@ CREATE TABLE pins (
   acquisition_date         DATE,
   acquisition_location_id  UUID REFERENCES locations(id)         ON DELETE SET NULL,
   event_id                 UUID REFERENCES events(id)            ON DELETE SET NULL,
-  display_location_id      UUID REFERENCES display_locations(id) ON DELETE SET NULL,
   personal_notes           TEXT,
   created_at               TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at               TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -120,7 +104,6 @@ CREATE INDEX ix_pins_category_id             ON pins (category_id);
 CREATE INDEX ix_pins_artist_id               ON pins (artist_id);
 CREATE INDEX ix_pins_acquisition_location_id ON pins (acquisition_location_id);
 CREATE INDEX ix_pins_event_id                ON pins (event_id);
-CREATE INDEX ix_pins_display_location_id     ON pins (display_location_id);
 CREATE INDEX ix_pins_created_at              ON pins (created_at DESC);
 CREATE INDEX ix_pins_acquisition_date        ON pins (acquisition_date);
 CREATE INDEX ix_pins_name_trgm               ON pins USING gin (name gin_trgm_ops);

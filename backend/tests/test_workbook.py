@@ -21,7 +21,8 @@ def test_reads_lookups_and_pins(tmp_path):
     assert bee.category == "animals"  # case-insensitive match to "Animals"
     assert bee.themes == ["cute", "bee"]  # commas and semicolons both split
     assert bee.acquisition_date == date(2025, 11, 1)  # month-only -> 1st
-    assert (bee.artist, bee.location, bee.event, bee.display) == ("cremechii", "ghibli museum", "kumoricon 2024", "banner 1")
+    assert (bee.artist, bee.location, bee.event) == ("cremechii", "ghibli museum", "kumoricon 2024")
+    assert not hasattr(bee, "display")  # the sheet's display column is ignored
     assert hood.location == "portland"  # city used when location is blank
     assert hood.photos == []
 

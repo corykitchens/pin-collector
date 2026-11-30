@@ -89,7 +89,7 @@ def import_workbook(args: argparse.Namespace) -> int:
     print(
         f"  {len(plan.pins)} pins, {plan.photo_count} photos, {len(plan.categories)} categories, "
         f"{len(plan.themes)} themes, {len(plan.artists)} artists, {len(plan.locations)} locations, "
-        f"{len(plan.events)} events, {len(plan.displays)} displays"
+        f"{len(plan.events)} events"
     )
     for label, names in plan.skipped_unused.items():
         if names:

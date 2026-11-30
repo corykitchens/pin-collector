@@ -1,7 +1,7 @@
 import { X } from "lucide-react";
 import { useState } from "react";
 
-import { useCategories, useDisplays, useLookupOne, useLookupOptions, type Option } from "@/api/queries";
+import { useCategories, useLookupOne, useLookupOptions, type Option } from "@/api/queries";
 import type { LookupResource, PinFilters } from "@/api/types";
 import { EntityPicker } from "@/components/entity-picker";
 import { Button } from "@/components/ui/button";
@@ -17,7 +17,6 @@ const RESOURCE_FOR: Record<ListKey, LookupResource> = {
   artist_id: "artists",
   location_id: "locations",
   event_id: "events",
-  display_id: "displays",
 };
 
 /** Chip for one active filter value; resolves the name from the id in the URL. */
@@ -104,7 +103,6 @@ function DrawerBody({ filters, onApply, onClose }: { filters: PinFilters; onAppl
   const [draft, setDraft] = useState<PinFilters>(filters);
   // Picked options keep their labels locally; ids that came from the URL are looked up.
   const [picked, setPicked] = useState<Partial<Record<ListKey, Option[]>>>({});
-  const displays = useDisplays();
   const categories = useCategories();
   const resolved: Partial<Record<ListKey, Option[]>> = {
     theme_id: useLookupOptions("themes", filters.theme_id ?? []),
@@ -186,13 +184,6 @@ function DrawerBody({ filters, onApply, onClose }: { filters: PinFilters; onAppl
           <EntityPicker id={`f-${key}`} resource={resource} multiple allowCreate={false} value={pickerValue(key)} onChange={(o) => setList(key, o)} />
         </section>
       ))}
-
-      {!!displays.data?.items.length && (
-        <section className="space-y-2">
-          <Label>Display</Label>
-          {pills("display_id", displays.data.items)}
-        </section>
-      )}
 
       <section className="space-y-2">
         <Label>Tidy up</Label>

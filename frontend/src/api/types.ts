@@ -34,9 +34,6 @@ export interface EventRef extends Ref {
   start_date: ISODate | null;
   location: LocationRef | null;
 }
-export interface DisplayRef extends Ref {
-  room: string | null;
-}
 
 export interface Photo {
   id: UUID;
@@ -65,7 +62,6 @@ export interface PinDetail extends PinSummary {
   personal_notes: string | null;
   acquisition_location: LocationRef | null;
   event: EventRef | null;
-  display_location: DisplayRef | null;
   photos: Photo[];
   updated_at: ISODateTime;
 }
@@ -80,7 +76,6 @@ export interface PinWrite {
   acquisition_date?: ISODate | null;
   acquisition_location_id?: UUID | null;
   event_id?: UUID | null;
-  display_location_id?: UUID | null;
   personal_notes?: string | null;
 }
 
@@ -94,8 +89,6 @@ export interface PinFilters {
   artist_id?: UUID[];
   location_id?: UUID[];
   event_id?: UUID[];
-  display_id?: UUID[];
-  unassigned?: boolean;
   no_artist?: boolean;
   no_category?: boolean;
   needs_photo?: boolean;
@@ -156,22 +149,6 @@ export interface Event {
   pin_count: number;
 }
 
-export interface Display {
-  id: UUID;
-  name: string;
-  type: string;
-  room: string | null;
-  description: string | null;
-  photo_url: string | null;
-  sort_order: number;
-  pin_count: number;
-}
-
-export interface DisplayList {
-  items: Display[];
-  unassigned_count: number;
-}
-
 export interface UsageOut {
   pins: number;
   events: number | null;
@@ -184,7 +161,7 @@ export interface Me {
 }
 
 /** Resources that share the lookup pattern (requirements 12.6). */
-export type LookupResource = "artists" | "categories" | "themes" | "locations" | "events" | "displays";
+export type LookupResource = "artists" | "categories" | "themes" | "locations" | "events";
 
 // ---------- data operations ----------
 
