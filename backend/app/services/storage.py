@@ -48,6 +48,7 @@ class Storage(Protocol):
     def open(self, key: str) -> StoredObject | None: ...
     def delete_many(self, keys: Iterable[str]) -> None: ...
     def usage(self) -> tuple[int, int]: ...  # (total_bytes, object_count)
+    def list_keys(self) -> set[str]: ...  # every stored key under ALLOWED_PREFIXES
 
 
 class LocalStorage:
@@ -98,6 +99,16 @@ class LocalStorage:
                 count += 1
         return total, count
 
+    def list_keys(self) -> set[str]:
+        keys = set()
+        for prefix in ALLOWED_PREFIXES:
+            base = self.root / prefix.rstrip("/")
+            if base.is_dir():
+                for f in base.rglob("*"):
+                    if f.is_file() and not f.name.endswith(".tmp"):
+                        keys.add(f.relative_to(self.root).as_posix())
+        return keys
+
     def wipe(self) -> None:
         for child in self.root.iterdir():
             shutil.rmtree(child) if child.is_dir() else child.unlink()
@@ -145,6 +156,15 @@ class S3Storage:
                 total += obj["Size"]
                 count += 1
         return total, count
+
+
+    def list_keys(self) -> set[str]:
+        keys = set()
+        paginator = self.client.get_paginator("list_objects_v2")
+        for prefix in ALLOWED_PREFIXES:
+            for page in paginator.paginate(Bucket=self.bucket, Prefix=prefix):
+                keys.update(obj["Key"] for obj in page.get("Contents", []))
+        return keys
 
 
 @lru_cache

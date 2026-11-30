@@ -10,9 +10,10 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 
-import { api, ApiError, upload } from "./http";
+import { api, ApiError, request, upload } from "./http";
 import type {
   ArtistSummary,
+  DeleteCollectionOut,
   Display,
   DisplayList,
   Event,
@@ -26,6 +27,8 @@ import type {
   PinSummary,
   PinWrite,
   Ref,
+  RestoreOut,
+  StorageUsage,
   Term,
   UsageOut,
   UUID,
@@ -44,6 +47,7 @@ export const keys = {
   lookupOne: (r: LookupResource, id: UUID) => [r, "one", id] as const,
   displays: ["displays", "all"] as const,
   usage: (r: string, id: UUID) => [r, "usage", id] as const,
+  storage: ["storage", "usage"] as const,
 };
 
 // ---------- auth ----------
@@ -300,5 +304,33 @@ export function useUsage(resource: string, id: UUID, enabled: boolean) {
     queryKey: keys.usage(resource, id),
     queryFn: () => api.get<UsageOut>(`/${resource}/${id}/usage`),
     enabled,
+  });
+}
+
+// ---------- data operations ----------
+
+export function useStorageUsage() {
+  return useQuery({ queryKey: keys.storage, queryFn: () => api.get<StorageUsage>("/storage/usage") });
+}
+
+/** Uploads a backup and replaces the collection. Progress covers the upload; the server then works. */
+export function useRestore() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ file, onProgress }: { file: File; onProgress?: (fraction: number) => void }) => {
+      const form = new FormData();
+      form.append("file", file);
+      form.append("confirm", "REPLACE");
+      return upload<RestoreOut>("/restore", form, onProgress);
+    },
+    onSuccess: () => qc.invalidateQueries(), // everything changed
+  });
+}
+
+export function useDeleteCollection() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => request<DeleteCollectionOut>("DELETE", "/collection", { body: { confirm: "DELETE" } }),
+    onSuccess: () => qc.invalidateQueries(),
   });
 }

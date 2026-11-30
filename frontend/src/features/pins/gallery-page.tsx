@@ -1,6 +1,6 @@
 /** Collection gallery: "do I already own this?" (requirements 7.2). */
 
-import { ArrowUpDown, Grid3x3, LayoutGrid, Plus, Search, SearchX, SlidersHorizontal, X } from "lucide-react";
+import { ArrowUpDown, Download, Grid3x3, LayoutGrid, Plus, Search, SearchX, SlidersHorizontal, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 
@@ -12,6 +12,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Card, EmptyState, ErrorNote, PageSpinner } from "@/components/ui/misc";
 import { useDefaultSort, useGalleryLayout } from "@/lib/preferences";
 import { cn } from "@/lib/utils";
+import { CSV_URL } from "@/features/settings/data-section";
 
 import { ActiveFilterChips, CategoryChips, FilterDrawer } from "./filter-drawer";
 import { activeFilterCount, filtersFromParams, paramsFromFilters, SORT_LABELS, withDefaults } from "./filters";
@@ -122,6 +123,17 @@ export function GalleryPage() {
           <span className="text-muted-foreground">
             {query.isSuccess ? `${total} ${total === 1 ? "pin" : "pins"}` : ""}
           </span>
+          {query.isSuccess && total > 0 && (
+            <a
+              href={`${CSV_URL}?${paramsFromFilters(withDefaults(filters, defaultSort))}`}
+              download
+              className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+              aria-label={`Export ${total === 1 ? "this pin" : `these ${total} pins`} as CSV`}
+              title="Export these pins as CSV"
+            >
+              <Download className="size-4" />
+            </a>
+          )}
           <div className="inline-flex rounded-md border bg-card p-0.5">
             {(
               [

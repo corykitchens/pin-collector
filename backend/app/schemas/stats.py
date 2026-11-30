@@ -35,3 +35,20 @@ class StorageUsage(BaseModel):
     total_bytes: int
     object_count: int
     pin_photo_count: int
+
+
+class RestoreOut(BaseModel):
+    counts: dict[str, int]
+    files_written: int
+    files_already_present: int
+    files_removed: int
+    missing_media: int
+
+
+class DeleteCollectionIn(BaseModel):
+    confirm: str
+
+
+class DeleteCollectionOut(BaseModel):
+    pins_deleted: int
+    files_deleted: int

@@ -1,61 +1,88 @@
-# CLAUDE.md
+# Pin Collector — guide for Claude Code
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+A web app for managing one enamel pin collection (~250 pins on 4 banners). One shared login
+for two people, mobile-first, installable as a PWA. Live at https://pin-collector-3a5f.onrender.com/.
+Source of truth for requirements: `Enamel Pin Collection Manager - Requirements v4.2.docx`.
 
-## Project
+## Stack and layout
 
-Enamel pin collection manager for one shared account. FastAPI + SQLAlchemy 2 + PostgreSQL 16 backend, React + Vite + TypeScript frontend (still a placeholder: `frontend/src/main.tsx` only). In production a single container serves both on one origin (Render, images in Cloudflare R2).
+One repo, one container: FastAPI serves `/api` and the built SPA from `static/` on the same origin.
 
-- **Requirements (source of truth):** `Enamel Pin Collection Manager - Requirements v4.2.docx`
-- **Schema decisions and delete behaviour:** `backend/SCHEMA_NOTES.md`. Read it before touching models, deletes or photo handling.
-- `backend/db/schema.sql` is a reference copy for reading only. Alembic is authoritative.
+- `backend/` — Python 3.12, FastAPI, SQLAlchemy 2.0 (typed `Mapped[]`), Alembic, Pydantic v2,
+  pydantic-settings, psycopg 3, PostgreSQL 16 + pg_trgm, Pillow, argon2-cffi, boto3, openpyxl.
+  - `app/models/` ORM · `app/schemas/` request/response models · `app/services/` logic ·
+    `app/api/routes/` thin routes · `app/cli.py` admin commands · `alembic/versions/` migrations
+- `frontend/` — React 19 + TypeScript + Vite 6, Tailwind v4 (`@tailwindcss/vite`, CSS-variable
+  theme, `.dark`), TanStack Query v5, React Router v7 (import from `"react-router"`),
+  react-hook-form + zod, lucide-react, cva/clsx/tailwind-merge.
+  - `src/api/` (`types.ts` hand-mirrors backend schemas; `http.ts`; `queries.ts` hooks) ·
+    `src/components/` · `src/features/<area>/` · `src/lib/`
+- Hosting: Render (Docker web service, Starter) + Render Postgres (`render.yaml`); images in
+  Cloudflare R2 (S3 API, region `auto`). Secrets only in the Render dashboard (`sync: false`).
 
 ## Commands
 
-Everything runs through Docker Compose from the repo root:
-
-```bash
-docker compose up --build                       # db + api (:8000, --reload) + web (:5173)
+```
+docker compose up --build                 # db + api :8000 + web :5173 (open http://localhost:5173)
+docker compose run --rm --build test      # backend tests (database pins_test)
+docker compose run --rm migrate           # migration check
+cd frontend && npm install && npm run typecheck && npm test && npm run build
 docker compose exec api python -m app.cli create-user --email you@example.com
-docker compose run --rm --build test            # full pytest suite against database pins_test
-docker compose run --rm test pytest tests/test_pins.py::test_name -q   # single test
-docker compose run --rm migrate                 # upgrade → 12 tables → alembic check → downgrade → upgrade
-docker compose exec api alembic revision --autogenerate -m "describe change"
-docker compose down -v                          # also DELETES the dev database
+docker compose run --rm api python -m app.cli import-workbook import/seed.xlsx --photos import/photos [--commit]
+docker compose run --rm prod-cli backup   # PRODUCTION; settings from backend/import.env (git-ignored)
 ```
 
-Frontend: `npm run build` runs `tsc --noEmit` then `vite build`. `npm run gen:api` regenerates `src/api/schema.d.ts` from the running API's OpenAPI spec.
+Always run the backend tests and the frontend typecheck after changes. The production image
+builds the frontend with `npx vite build` (no type check), so type errors must be caught locally.
 
-To run the backend outside Docker, copy `.env.example` to `backend/.env`.
+## Conventions (keep these)
 
-## Architecture
+- **API errors:** `APIError(status, code, detail, fields=None, **extra)` → JSON
+  `{detail, code, fields, ...}`. Lookup name clash → `409 name_taken` with the `existing` record.
+- **Auth:** server-side sessions. The cookie holds a token; only its SHA-256 is stored. Cookie
+  `__Host-pin_session` in prod, `pin_session` in dev. 30-day sliding expiry. CSRF: unsafe methods
+  need header `X-Requested-With: pin-collector`, and Origin must equal `PUBLIC_ORIGIN`. Login
+  rate limit: 5 failures / 15 min per IP and per email.
+- **IDs:** UUID primary keys. Pins accept a client-generated `id` (idempotent create).
+- **PATCH:** use `model_fields_set` / `exclude_unset`; an explicit `null` clears a field.
+- **Data rules:** one category per pin; many themes; zero-or-one artist (can be a brand);
+  `acquisition_date` is a plain date (month-only → 1st of month); every lookup FK is
+  `ON DELETE SET NULL`; lookup names unique case-insensitively.
+- **Images:** `services/images.process_image` (verify, EXIF rotate, strip GPS, cap 2560px, WebP
+  `thumb` 400 + `medium` 1200). Keys `pins/{pin_id}/{photo_id}/original.<ext>|thumb.webp|medium.webp`,
+  served via `/api/media/...`. The browser resizes before upload. Storage = `services/storage`
+  (`LocalStorage` in dev/tests, `S3Storage` for R2).
+- **Routes that do I/O-heavy work are sync `def`** (they run in the threadpool).
+- **Frontend:** server state only via TanStack Query hooks in `api/queries.ts`; uploads via the
+  XHR `upload()` helper (progress); dialogs use the native `<dialog>` wrapper in
+  `components/ui/dialog.tsx`; destructive confirmations require typing a word.
+- Gallery filters live in the URL (`features/pins/filters.ts`); layout/sort/theme are
+  per-device preferences in localStorage (no settings table).
 
-**App wiring (`backend/app/main.py`).** Every route lives under `/api`. `health` and `auth` are public. All other routers are mounted on a `protected` router with `csrf_protect` and `require_session` dependencies, so new routers go in that list and get auth for free. An unmatched `/api/*` path returns JSON 404. If `static/index.html` exists (production image), FastAPI also serves the SPA with an index.html fallback. In dev, Vite proxies `/api` to the API instead.
+## Status
 
-**Auth/CSRF (`app/api/deps.py`, `app/core/security.py`).** Sessions are stored server-side, and the cookie token is kept only as a SHA-256 hash. Expiry slides, written at most once per `session_touch_minutes`. Non-GET requests must send `X-Requested-With: pin-collector`, and the Origin header, if present, must equal `PUBLIC_ORIGIN`. The cookie is named `__Host-pin_session` in production and `pin_session` elsewhere.
+Done: schema + migrations; auth; pins CRUD + gallery search/filters/sort; photos; all lookup
+CRUD + usage; stats endpoints; storage usage; workbook import CLI (re-runnable); CSV export
+(all or filtered); backup (streamed zip), restore (validated, all-or-nothing, schema-revision
+locked), delete collection, plus Settings → Data screen and `backup`/`restore` CLI.
+Frontend: login, app shell, gallery, pin detail, add/edit pin with photos, settings basics.
+Real data (182 pins with photos) is in production.
 
-**Errors (`app/core/errors.py`).** Every error response has the shape `{detail, code, fields, ...extra}`. Raise `APIError(status, code, detail, fields=...)` or use the helpers `not_found()` and `invalid_field()`, never `HTTPException`. Validation errors are flattened into `fields` keyed by field name.
+Still stubbed (`501`) or missing, in the agreed order:
+1. Management screens for categories/themes/artists/locations/events + **merge**
+   (`POST /{resource}/merge`); needed to clean duplicate themes (Charzard/Charizard,
+   Cat/Cats, Flower/Flowers, lowercase variants, Brands vs Brands & Logos).
+2. Bulk update (assign display/event/artist/category/location, add/remove themes for a
+   gallery selection) and the Displays screen (assign the 4 banners). Batch add.
+3. Dashboard/stats screen, search suggestions (`/search/suggest`), artist avatar and
+   display photo uploads, password change + signed-in devices, PWA/mobile polish.
 
-**Layers.** `routes/` holds thin handlers. `services/` holds the query logic (`pins.py` covers gallery filters, sorting and trigram similar names; `lookups.py` covers name uniqueness and patch helpers). `serializers.py` builds the response schemas from ORM objects. `schemas/` holds Pydantic I/O models. Categories and themes share one router factory in `routes/terms.py`. Locations and events live together in `routes/places.py`.
+## Gotchas
 
-**Storage (`app/services/storage.py`).** A `Storage` protocol with `LocalStorage` (dev/test) and S3 (R2) backends, chosen by `STORAGE_BACKEND`. Keys are built from IDs only (`pins/{pin_id}/{photo_id}/original.jpg`) and must start with `pins/`, `artists/` or `displays/`. Thumbnails are found by key convention, not by DB columns. Media is served through the authenticated `/api/media` route.
-
-**Images (`app/services/images.py`).** The pipeline verifies each upload, fixes orientation, strips GPS data and builds 400px and 1200px derivatives. The browser is expected to pre-resize, so clean uploads are stored byte-for-byte.
-
-**Invariants the app enforces (not the DB).** See SCHEMA_NOTES for the full list:
-- The first photo becomes primary. Deleting the primary promotes the next one by `sort_order`.
-- Upload order: write file, insert row, delete the file if the insert fails. Delete order: commit the DB, then delete files.
-- `updated_at` relies on SQLAlchemy `onupdate`, so raw SQL updates will not bump it.
-- Acquisition dates may not be in the future. Validate this in Pydantic, not with a DB CHECK.
-
-**Schema changes.** Tests build tables with `Base.metadata.create_all`, not migrations, so a passing test suite does not prove a migration is right. After changing models, write an Alembic revision and run `docker compose run --rm migrate`. Its `alembic check` step catches drift between models and migrations. It also asserts exactly 12 tables, so update that count in `backend/scripts/validate_migrations.sh` when you add a table. Constraint names follow the `pk_`/`fk_` naming convention defined in `app/db/base.py`. The schema needs the `pg_trgm` extension.
-
-**Stubs.** Batch add, bulk update, merges, artist and display photo upload, search suggestions, CSV export, backup/restore and delete collection are real routes that return 501 (`not_implemented`), but their request and response schemas are already final. Implement them in place and keep those schemas. Without that, the generated OpenAPI/TypeScript types would change. The README status table tracks what is done.
-
-## Tests
-
-`backend/tests/conftest.py` creates `pins_test` if it is missing, uses a temporary `MEDIA_ROOT`, and truncates every table and clears the login rate limiter after each test. Fixtures:
-- `anon` is an unauthenticated TestClient with the CSRF header set.
-- `client` is the same client, logged in.
-- `make` provides factories such as `make.pin()` and `make.theme()`.
-- `jpeg_bytes()` generates upload data.
+- Render's `DATABASE_URL` is `postgres://…`; Settings normalises it to `postgresql+psycopg://`
+  and `alembic/env.py` uses the normalised URL.
+- Never commit `backend/import.env`, `backend/import/` (seed photos) or `backend/backups/`.
+- Backups only restore into the same Alembic revision. A new migration means old backups need
+  a conversion path before they can be restored.
+- Test media lives in one temp folder for the whole session; tests that count stored files
+  call `get_storage().wipe()` first.

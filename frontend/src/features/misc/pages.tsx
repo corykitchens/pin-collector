@@ -7,6 +7,7 @@ import { Link, useNavigate } from "react-router";
 import { useLogout, useMe } from "@/api/queries";
 import { Button } from "@/components/ui/button";
 import { Card, EmptyState, SectionLabel } from "@/components/ui/misc";
+import { DataSection } from "@/features/settings/data-section";
 import { useDefaultSort, useGalleryLayout, useTheme, type PinSortKey } from "@/lib/preferences";
 import { cn } from "@/lib/utils";
 
@@ -114,6 +115,7 @@ export function SettingsPage() {
             </select>
           </div>
         </Card>
+        <DataSection />
         <Card className="space-y-3 p-4">
           <SectionLabel>Account</SectionLabel>
           <p className="text-sm text-muted-foreground">Signed in as {me.data?.email}</p>
@@ -123,7 +125,7 @@ export function SettingsPage() {
           >
             Sign out
           </Button>
-          <p className="text-xs text-muted-foreground">Password, signed-in devices, backup and export arrive in a later step.</p>
+          <p className="text-xs text-muted-foreground">Password and signed-in devices arrive in a later step.</p>
         </Card>
       </div>
     </>
