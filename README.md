@@ -146,7 +146,8 @@ can only be restored by an app at the same schema revision.
 | Stats: summary, distribution | ✅ Implemented |
 | Storage usage | ✅ Implemented |
 | CLI: create-user, reset-password, revoke-sessions | ✅ Implemented |
-| Batch add, bulk update | ⏳ Stub (501) |
+| Bulk update (+ `GET /pins/ids` for select-all) | ✅ Implemented |
+| Batch add | ⏳ Stub (501) |
 | Merge (categories, themes, artists) | ✅ Implemented |
 | Artist avatar upload | ⏳ Stub (501) |
 | Search suggestions | ⏳ Stub (501) |

@@ -2,6 +2,7 @@ import { createBrowserRouter, Navigate } from "react-router";
 
 import { AppShell } from "@/components/app-shell";
 import { LoginPage, RequireAuth } from "@/features/auth/auth";
+import { DashboardPage } from "@/features/dashboard/dashboard-page";
 import { ComingSoon, MorePage, SettingsPage } from "@/features/misc/pages";
 import { ArtistPage, ArtistsPage } from "@/features/manage/artists-page";
 import { EventsPage, LocationsPage } from "@/features/manage/places-page";
@@ -24,7 +25,7 @@ export const router = createBrowserRouter([
           { path: "pins/:id/edit", element: <EditPinPage /> },
           { path: "add", element: <AddPinPage /> },
           { path: "add/batch", element: <ComingSoon title="Batch add" /> },
-          { path: "dashboard", element: <ComingSoon title="Dashboard" /> },
+          { path: "dashboard", element: <DashboardPage /> },
           { path: "more", element: <MorePage /> },
           { path: "artists", element: <ArtistsPage /> },
           { path: "artists/:id", element: <ArtistPage /> },

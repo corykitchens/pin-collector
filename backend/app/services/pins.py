@@ -3,7 +3,8 @@
 import uuid
 from collections.abc import Sequence
 
-from sqlalchemy import Select, and_, exists, func, or_, select
+from sqlalchemy import Select, and_, delete, exists, func, or_, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.core.errors import APIError
@@ -17,7 +18,7 @@ from app.models import (
     Theme,
     pin_themes,
 )
-from app.schemas.pins import PinFilters, PinSort
+from app.schemas.pins import BulkChanges, PinFilters, PinSort
 
 
 def _like(term: str) -> str:
@@ -167,3 +168,58 @@ def similar_pins(db: Session, name: str, exclude_id: uuid.UUID | None, limit: in
         stmt = stmt.where(Pin.id != exclude_id)
     stmt = stmt.order_by(score.desc()).limit(limit).options(*SUMMARY_LOAD)
     return db.scalars(stmt).unique().all()
+
+
+# ---------- selection and bulk update ----------
+
+MAX_BULK = 500
+BULK_FIELDS = ("artist_id", "category_id", "event_id", "acquisition_location_id")
+
+
+def matching_ids(db: Session, f: PinFilters, limit: int = MAX_BULK) -> tuple[list[uuid.UUID], int]:
+    conds = filter_conditions(f)
+    total = db.scalar(select(func.count()).select_from(Pin).where(*conds)) or 0
+    ids = db.scalars(_apply_sort(select(Pin.id).where(*conds), f).limit(limit)).all()
+    return list(ids), total
+
+
+def _theme_ids(db: Session, ids: list[uuid.UUID], field: str) -> list[uuid.UUID]:
+    unique = list(dict.fromkeys(ids))
+    found = set(db.scalars(select(Theme.id).where(Theme.id.in_(unique)))) if unique else set()
+    if len(found) != len(unique):
+        raise APIError(422, "validation_error", "Theme not found", fields={field: "One or more themes not found"})
+    return unique
+
+
+def bulk_update(db: Session, pin_ids: list[uuid.UUID], changes: BulkChanges) -> int:
+    """All-or-nothing: any unknown pin, reference or theme -> 422 and nothing changes."""
+    ids = list(dict.fromkeys(pin_ids))
+    found = set(db.scalars(select(Pin.id).where(Pin.id.in_(ids))))
+    missing = len(ids) - len(found)
+    if missing:
+        raise APIError(
+            422, "validation_error", f"{missing} of the selected pins no longer exist",
+            fields={"pin_ids": "Some pins were not found"},
+        )
+    values = {f: getattr(changes, f) for f in BULK_FIELDS if f in changes.model_fields_set}
+    check_refs(db, values)
+    add = _theme_ids(db, changes.add_theme_ids, "add_theme_ids")
+    remove = _theme_ids(db, changes.remove_theme_ids, "remove_theme_ids")
+    if set(add) & set(remove):
+        raise APIError(422, "validation_error", "A theme can't be added and removed at once",
+                       fields={"remove_theme_ids": "Also in add_theme_ids"})
+    if not values and not add and not remove:
+        raise APIError(422, "validation_error", "Nothing to change")
+
+    db.execute(
+        update(Pin).where(Pin.id.in_(ids)).values(**values, updated_at=func.now())
+        .execution_options(synchronize_session=False)
+    )
+    if add:
+        db.execute(
+            pg_insert(pin_themes).values([{"pin_id": p, "theme_id": t} for p in ids for t in add]).on_conflict_do_nothing()
+        )
+    if remove:
+        db.execute(delete(pin_themes).where(pin_themes.c.pin_id.in_(ids), pin_themes.c.theme_id.in_(remove)))
+    db.commit()
+    return len(ids)

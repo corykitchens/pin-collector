@@ -67,20 +67,20 @@ Done: schema + migrations; auth; pins CRUD + gallery search/filters/sort; photos
 CRUD + usage; stats endpoints; storage usage; workbook import CLI (re-runnable); CSV export
 (all or filtered); backup (streamed zip), restore (validated, all-or-nothing, schema-revision
 locked), delete collection, plus Settings → Data screen and `backup`/`restore` CLI;
-merge for categories/themes/artists (`services/merge.py`).
+merge for categories/themes/artists (`services/merge.py`); bulk update + `GET /pins/ids`.
 Frontend: login, app shell, gallery, pin detail, add/edit pin with photos, settings + data,
 management screens (`features/manage/`): categories & themes (shared `TermsPage`), artist
 directory + profile (links editor, pins grid), locations, events; each with search, sort,
-create/edit, delete (usage counts) and, where allowed, merge.
+create/edit, delete (usage counts) and, where allowed, merge; gallery selection mode with
+bulk edit (`features/pins/bulk-edit.tsx`).
 Real data (182 pins with photos) is in production.
 
 Still stubbed (`501`) or missing, in the agreed order:
 1. Data cleanup in the app (no code): merge duplicate themes (Charzard/Charizard, Cat/Cats,
    Flower/Flowers, lowercase variants) and Brands into Brands & Logos.
-2. Bulk update (assign artist/category/event/location, add/remove themes for a gallery
-   selection). Batch add.
-3. Dashboard/stats screen, search suggestions (`/search/suggest`), artist avatar and
-   password change + signed-in devices, PWA/mobile polish.
+2. Dashboard screen (stats API exists), account settings (change password, signed-in
+   devices; API exists), mobile/PWA polish.
+3. Batch add (may be cut). v1.1: search suggestions (`/search/suggest`), artist avatars.
 
 ## Gotchas
 

@@ -17,6 +17,7 @@ from app.schemas.pins import (
     PinCreate,
     PinDetail,
     PinFilters,
+    PinIds,
     PinSummary,
     PinUpdate,
 )
@@ -43,6 +44,13 @@ SCALAR_FIELDS = (
 def list_pins(db: DB, filters: Annotated[PinFilters, Query()]) -> Page[PinSummary]:
     pins, total = svc.search_pins(db, filters)
     return Page(items=[pin_summary(p) for p in pins], total=total, page=filters.page, page_size=filters.page_size)
+
+
+@router.get("/ids", response_model=PinIds)
+def matching_ids(db: DB, filters: Annotated[PinFilters, Query()]) -> PinIds:
+    """IDs of every pin matching the gallery filters (first 500), for "select all"."""
+    ids, total = svc.matching_ids(db, filters)
+    return PinIds(ids=ids, total=total)
 
 
 @router.get("/similar", response_model=list[PinSummary])
@@ -120,5 +128,6 @@ def batch_create(body: BatchRequest, db: DB) -> BatchResponse:
 
 @router.post("/bulk-update", response_model=BulkUpdateResponse)
 def bulk_update(body: BulkUpdateRequest, db: DB) -> BulkUpdateResponse:
-    """TODO: one transaction; 422 on any unknown pin or reference; add/remove themes."""
-    raise APIError(501, "not_implemented", "Bulk update is not implemented yet")
+    """Set or clear artist/category/event/location and add/remove themes on up to 500 pins,
+    in one transaction."""
+    return BulkUpdateResponse(updated=svc.bulk_update(db, body.pin_ids, body.changes))
