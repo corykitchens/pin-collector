@@ -5,7 +5,7 @@ from sqlalchemy import func, select
 
 from app.cli import main
 from app.models import Artist, Category, DisplayLocation, Event, Location, Pin, PinPhoto, Theme
-from app.services.seed_import import ImportFailed, apply_plan
+from app.services.seed_import import ImportFailed, apply_plan, run_import
 from app.services.storage import get_storage
 from app.services.workbook import find_photos, read_workbook
 from tests.workbook_fixtures import build
@@ -20,7 +20,7 @@ def run(db, tmp_path, **kw):
     plan = read_workbook(path)
     files = find_photos(plan, folder)
     assert not plan.errors, plan.errors
-    return apply_plan(db, plan, get_storage(), files, workers=2), plan
+    return run_import(db, plan, get_storage(), files, workers=2), plan
 
 
 def test_import_everything(db, tmp_path):
@@ -92,7 +92,7 @@ def test_matches_pin_created_in_app_by_name(db, tmp_path):
 def test_dry_run_changes_nothing(db, tmp_path):
     path, folder = build(tmp_path)
     plan = read_workbook(path)
-    result = apply_plan(db, plan, get_storage(), find_photos(plan, folder), dry_run=True)
+    result = apply_plan(db, plan, find_photos(plan, folder), dry_run=True)
     assert result.counts["pins"].created == 3 and result.photos_planned == 3
     assert count(db, Pin) == 0 and count(db, Category) == 0 and count(db, DisplayLocation) == 0
 
@@ -118,7 +118,7 @@ def test_failure_rolls_back_and_removes_uploads(db, tmp_path):
 
     flaky = Flaky()
     with pytest.raises(ImportFailed):
-        apply_plan(db, plan, flaky, find_photos(plan, folder), workers=1)
+        run_import(db, plan, flaky, find_photos(plan, folder), workers=1)
     assert count(db, Pin) == 0 and count(db, PinPhoto) == 0
     assert set(flaky.puts) <= set(flaky.deleted)
     assert all(real.open(k) is None for k in flaky.puts)
@@ -145,3 +145,25 @@ def test_cli_data_only(db, tmp_path):
     path, _ = build(tmp_path)
     assert main(["import-workbook", str(path), "--no-photos", "--commit", "--yes"]) == 0
     assert count(db, Pin) == 3 and count(db, PinPhoto) == 0
+
+
+def test_database_failure_after_upload_removes_files(db, tmp_path, monkeypatch):
+    path, folder = build(tmp_path)
+    plan = read_workbook(path)
+    storage = get_storage()
+    import app.services.seed_import as si
+
+    real_apply = si.apply_plan
+
+    def failing_apply(db, plan, files, photos=None, dry_run=False):
+        if not dry_run:
+            raise RuntimeError("connection lost")
+        return real_apply(db, plan, files, photos=photos, dry_run=dry_run)
+
+    monkeypatch.setattr(si, "apply_plan", failing_apply)
+    keys = []
+    monkeypatch.setattr(si, "delete_uploads", lambda st, k, progress=None: (keys.extend(k), st.delete_many(k)))
+    with pytest.raises(RuntimeError):
+        si.run_import(db, plan, storage, find_photos(plan, folder))
+    assert len(keys) == 9 and all(storage.open(k) is None for k in keys)
+    assert count(db, Pin) == 0

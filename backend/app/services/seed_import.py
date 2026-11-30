@@ -6,8 +6,11 @@ Rules (safe to re-run as the spreadsheet fills in):
   * Non-empty cells overwrite; empty cells leave what's already in the app alone. A non-empty
     themes cell replaces the pin's themes.
   * A photo already imported (same pin + file name) is skipped, so photos never double up.
-  * Everything happens in one transaction. If anything fails, the database is rolled back
-    and the image files uploaded by this run are deleted.
+  * Three phases, so no database transaction is open during the long upload:
+      1. plan:   do every database step in a transaction, list the photos to upload, roll back
+      2. upload: process + upload photos (parallel, no database connection in use)
+      3. write:  redo the database steps plus the photo rows, commit (takes seconds)
+    If phase 2 or 3 fails, the database is untouched and the uploaded files are deleted.
 """
 
 from __future__ import annotations
@@ -22,13 +25,31 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models import Artist, ArtistLink, Category, DisplayLocation, Event, Location, Pin, PinPhoto, Theme
-from app.services.images import process_image
+from app.services.images import derivative_keys, process_image
 from app.services.storage import Storage
 from app.services.workbook import Plan, photo_uuid
 
 
 class ImportFailed(Exception):
     pass
+
+
+@dataclass
+class PhotoJob:
+    pin_id: uuid.UUID
+    pin_name: str
+    filename: str
+    path: Path
+    photo_id: uuid.UUID
+
+
+@dataclass
+class PhotoMeta:
+    key: str  # original's storage key
+    content_type: str
+    size: int
+    width: int
+    height: int
 
 
 @dataclass
@@ -44,6 +65,7 @@ class Result:
     photos_uploaded: int = 0
     photos_skipped: int = 0
     photos_planned: int = 0
+    jobs: list[PhotoJob] = field(default_factory=list)
 
     def bump(self, kind: str, outcome: str) -> None:
         c = self.counts.setdefault(kind, Counts())
@@ -82,17 +104,14 @@ def _upsert(db: Session, result: Result, kind: str, existing: dict, k: str, mode
 def apply_plan(
     db: Session,
     plan: Plan,
-    storage: Storage,
     photo_files: dict[str, Path] | None,
-    max_edge: int | None = 2560,
-    workers: int = 4,
-    progress: Callable[[str], None] = lambda _: None,
+    photos: dict[uuid.UUID, PhotoMeta] | None = None,
     dry_run: bool = False,
 ) -> Result:
-    """photo_files=None skips photos entirely (metadata-only run).
-    dry_run=True does every database step, counts the photos it would upload, then rolls back."""
+    """Database steps. photo_files=None ignores photos. With dry_run=True the photos to upload
+    are returned in result.jobs and everything is rolled back; otherwise each of those photos
+    must be in `photos` (already uploaded) and the transaction is committed."""
     result = Result()
-    uploaded: list[str] = []
     try:
         cats = _by_name(db, Category)
         categories = {
@@ -146,7 +165,6 @@ def apply_plan(
         for pin in db.scalars(select(Pin)):
             by_name.setdefault(" ".join(pin.name.split()).casefold(), pin)
 
-        jobs: list[tuple[Pin, str, Path, uuid.UUID]] = []
         for row in plan.pins:
             pin = by_id.get(row.id) or by_name.get(" ".join(row.name.split()).casefold())
             values = dict(
@@ -179,64 +197,108 @@ def apply_plan(
                 if filename.casefold() in existing_names or any(ph.id == photo_id for ph in pin.photos):
                     result.photos_skipped += 1
                     continue
-                jobs.append((pin, filename, photo_files[filename], photo_id))
+                if dry_run:
+                    result.jobs.append(PhotoJob(pin.id, pin.name, filename, photo_files[filename], photo_id))
+                    continue
+                meta = (photos or {}).get(photo_id)
+                if meta is None:
+                    raise ImportFailed(f"{pin.name} ({filename}) wasn't uploaded; the collection changed mid-import, run again")
+                has_primary = any(ph.is_primary for ph in pin.photos)
+                next_order = max((ph.sort_order for ph in pin.photos), default=-1) + 1
+                pin.photos.append(
+                    PinPhoto(
+                        id=photo_id, storage_key=meta.key, original_filename=filename[:255],
+                        content_type=meta.content_type, byte_size=meta.size, width=meta.width,
+                        height=meta.height, is_primary=not has_primary, sort_order=next_order,
+                    )
+                )
+                result.photos_uploaded += 1
         db.flush()
         if dry_run:
-            result.photos_planned = len(jobs)
+            result.photos_planned = len(result.jobs)
             db.rollback()
-            return result
-
-        # --- photos: decode/resize/upload in parallel, rows added in sheet order --
-        def work(job) -> tuple[str, str, int, int, int]:
-            pin, filename, path, photo_id = job
-            img = process_image(path.read_bytes(), max_edge=max_edge)
-            folder = f"pins/{pin.id}/{photo_id}"
-            files = [
-                (f"{folder}/original.{img.ext}", img.original, img.content_type),
-                (f"{folder}/thumb.webp", img.thumb, "image/webp"),
-                (f"{folder}/medium.webp", img.medium, "image/webp"),
-            ]
-            for k, data, ctype in files:
-                uploaded.append(k)  # record first: a failed put may still have written
-                storage.put(k, data, ctype)
-            return files[0][0], img.content_type, len(img.original), img.width, img.height
-
-        if jobs:
-            progress(f"Processing and uploading {len(jobs)} photo(s)…")
-            pool = ThreadPoolExecutor(max_workers=max(1, workers))
-            try:
-                futures = [pool.submit(work, job) for job in jobs]
-                for i, (job, future) in enumerate(zip(jobs, futures, strict=True), start=1):
-                    pin, filename, _, photo_id = job
-                    try:
-                        key, ctype, size, width, height = future.result()
-                    except Exception as e:
-                        raise ImportFailed(f"{pin.name} ({filename}): {e}") from e
-                    has_primary = any(ph.is_primary for ph in pin.photos)
-                    next_order = max((ph.sort_order for ph in pin.photos), default=-1) + 1
-                    pin.photos.append(
-                        PinPhoto(
-                            id=photo_id, storage_key=key, original_filename=filename[:255], content_type=ctype,
-                            byte_size=size, width=width, height=height,
-                            is_primary=not has_primary, sort_order=next_order,
-                        )
-                    )
-                    result.photos_uploaded += 1
-                    if i % 10 == 0 or i == len(jobs):
-                        progress(f"  {i}/{len(jobs)} photos")
-            finally:
-                pool.shutdown(wait=True, cancel_futures=True)  # stop queued work before cleanup
-        db.commit()
+        else:
+            db.commit()
     except BaseException:
         db.rollback()
-        if uploaded:
-            progress(f"Rolled back; deleting {len(uploaded)} uploaded file(s)…")
-            try:
-                storage.delete_many(uploaded)
-            except Exception as e:  # noqa: BLE001
-                progress(f"  could not delete some files ({e}); they are unreferenced and safe to remove")
         raise
     return result
+
+
+def upload_photos(
+    storage: Storage,
+    jobs: list[PhotoJob],
+    max_edge: int | None = 2560,
+    workers: int = 2,
+    progress: Callable[[str], None] = lambda _: None,
+) -> dict[uuid.UUID, PhotoMeta]:
+    """Process and upload each photo. On any failure, deletes what was uploaded and raises."""
+    uploaded: list[str] = []
+
+    def work(job: PhotoJob) -> PhotoMeta:
+        img = process_image(job.path.read_bytes(), max_edge=max_edge)
+        folder = f"pins/{job.pin_id}/{job.photo_id}"
+        files = [
+            (f"{folder}/original.{img.ext}", img.original, img.content_type),
+            (f"{folder}/thumb.webp", img.thumb, "image/webp"),
+            (f"{folder}/medium.webp", img.medium, "image/webp"),
+        ]
+        for k, data, ctype in files:
+            uploaded.append(k)  # record first: a failed put may still have written
+            storage.put(k, data, ctype)
+        return PhotoMeta(files[0][0], img.content_type, len(img.original), img.width, img.height)
+
+    done: dict[uuid.UUID, PhotoMeta] = {}
+    if not jobs:
+        return done
+    progress(f"Processing and uploading {len(jobs)} photo(s), {max(1, workers)} at a time…")
+    pool = ThreadPoolExecutor(max_workers=max(1, workers))
+    try:
+        futures = [pool.submit(work, job) for job in jobs]
+        for i, (job, future) in enumerate(zip(jobs, futures, strict=True), start=1):
+            try:
+                done[job.photo_id] = future.result()
+            except Exception as e:
+                raise ImportFailed(f"{job.pin_name} ({job.filename}): {e.__class__.__name__}: {e}") from e
+            progress(f"  {i}/{len(jobs)}  {job.filename}  {job.pin_name}")
+    except BaseException:
+        pool.shutdown(wait=True, cancel_futures=True)  # stop queued work before cleanup
+        delete_uploads(storage, uploaded, progress)
+        raise
+    pool.shutdown(wait=True)
+    return done
+
+
+def delete_uploads(storage: Storage, keys: list[str], progress: Callable[[str], None] = lambda _: None) -> None:
+    if not keys:
+        return
+    progress(f"Deleting {len(keys)} uploaded file(s)…")
+    try:
+        storage.delete_many(keys)
+    except Exception as e:  # noqa: BLE001
+        progress(f"  could not delete some files ({e}); they are unreferenced and safe to remove")
+
+
+def run_import(
+    db: Session,
+    plan: Plan,
+    storage: Storage,
+    photo_files: dict[str, Path] | None,
+    max_edge: int | None = 2560,
+    workers: int = 2,
+    progress: Callable[[str], None] = lambda _: None,
+    before_upload: Callable[[], None] = lambda: None,
+) -> Result:
+    """All three phases. Database or upload failures leave nothing behind."""
+    jobs = apply_plan(db, plan, photo_files, dry_run=True).jobs
+    before_upload()
+    photos = upload_photos(storage, jobs, max_edge=max_edge, workers=workers, progress=progress)
+    progress("Writing to the database…")
+    try:
+        return apply_plan(db, plan, photo_files, photos=photos)
+    except BaseException:
+        delete_uploads(storage, [k for m in photos.values() for k in derivative_keys(m.key)], progress)
+        raise
 
 
 def count_existing(db: Session) -> dict[str, int]:

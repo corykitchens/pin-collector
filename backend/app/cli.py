@@ -7,6 +7,7 @@
 """
 
 import argparse
+import faulthandler
 import getpass
 import sys
 
@@ -111,7 +112,7 @@ def import_workbook(args: argparse.Namespace) -> int:
     say = lambda msg: print(msg, flush=True)  # noqa: E731
     with get_sessionmaker()() as db:
         print("Before:", ", ".join(f"{v} {k}" for k, v in seed_import.count_existing(db).items()))
-        preview = seed_import.apply_plan(db, plan, storage, files, dry_run=True)
+        preview = seed_import.apply_plan(db, plan, files, dry_run=True)
         _print_result(preview, planned=True)
         if not args.commit:
             print("\nDry run: nothing was changed. Re-run with --commit to import.")
@@ -121,9 +122,13 @@ def import_workbook(args: argparse.Namespace) -> int:
             if answer.strip().lower() != "yes":
                 print("Cancelled.")
                 return 1
+        from app.db.session import get_engine
+
         try:
-            result = seed_import.apply_plan(
-                db, plan, storage, files, max_edge=settings.max_image_edge, workers=args.workers, progress=say
+            result = seed_import.run_import(
+                db, plan, storage, files, max_edge=settings.max_image_edge, workers=args.workers, progress=say,
+                # don't hold a remote connection idle through a long upload; reconnect afterwards
+                before_upload=lambda: (db.close(), get_engine().dispose()),
             )
         except seed_import.ImportFailed as e:
             print(f"\nImport failed and was rolled back: {e}")
@@ -143,6 +148,7 @@ def _print_result(result, planned: bool) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    faulthandler.enable()  # a native crash (or SIGSEGV/SIGABRT) prints a traceback instead of dying silently
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("create-user", help="Create the shared account")
@@ -157,7 +163,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--yes", action="store_true", help="skip the confirmation prompt")
     p.add_argument("--no-photos", action="store_true", help="import data only")
     p.add_argument("--include-unused", action="store_true", help="also import categories/themes no pin uses")
-    p.add_argument("--workers", type=int, default=4, help="photos processed in parallel (default 4)")
+    p.add_argument("--workers", type=int, default=2, help="photos processed in parallel (default 2)")
 
     args = parser.parse_args(argv)
     match args.command:
