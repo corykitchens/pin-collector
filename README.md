@@ -9,7 +9,7 @@ Shared enamel pin collection manager: one repository, one container in productio
 ```
 pin-collector/
 ├── backend/            FastAPI app, SQLAlchemy models, Alembic, tests
-├── frontend/           React + Vite + TypeScript (placeholder until stage 3)
+├── frontend/           React + Vite + TypeScript, Tailwind v4, TanStack Query, React Router
 ├── Dockerfile          production image: builds the frontend, serves it + /api from FastAPI
 ├── docker-compose.yml  local development: db, api, web, test, migrate
 └── render.yaml         Render Blueprint (web service + Render Postgres; images in Cloudflare R2)
@@ -27,6 +27,27 @@ sees one origin, just like production. Images are stored in a Docker volume (`ST
 Calling the API by hand (e.g. from `/api/docs`): state-changing requests need the header
 `X-Requested-With: pin-collector`, and everything except `/api/health` and `/api/auth/login`
 needs the session cookie from logging in.
+
+## Frontend
+
+```bash
+cd frontend
+npm install            # then commit package-lock.json so Render builds are reproducible
+npm run typecheck      # strict TypeScript
+npm test               # unit tests (filters, image resize helpers)
+```
+`docker compose up` runs the Vite dev server for you; these commands are for editor/CI use.
+
+Built so far (stage 3, steps 1–3):
+- Sign-in, session handling, bottom navigation (phones) / sidebar (desktop), installable on the home screen
+- Collection gallery: pinned search, quick category chips, filter drawer (themes any/all, artist, location,
+  event, display, tidy-up filters), removable chips, sort, cards / compact grid, infinite scroll; filters live in the URL
+- Pin Details: photos, details, Edit, Move to display, Delete
+- Add / Edit pin: photos resized in the browser (2560 px, rotation applied, metadata stripped), search-or-create
+  pickers, event pre-fills location and date, similar-name hint, "Save & add another" keeps the event/location/date/display
+- Settings: theme, gallery layout, default sort (per device), sign out
+
+API types live in `frontend/src/api/types.ts`, written to mirror the backend schemas.
 
 ## Tests
 

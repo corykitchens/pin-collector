@@ -1,0 +1,304 @@
+/** TanStack Query hooks for every resource the screens use. */
+
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
+
+import { api, ApiError, upload } from "./http";
+import type {
+  ArtistSummary,
+  Display,
+  DisplayList,
+  Event,
+  Location,
+  LookupResource,
+  Me,
+  Page,
+  Photo,
+  PinDetail,
+  PinFilters,
+  PinSummary,
+  PinWrite,
+  Ref,
+  Term,
+  UsageOut,
+  UUID,
+} from "./types";
+
+export const PAGE_SIZE = 48;
+
+export const keys = {
+  me: ["me"] as const,
+  pins: ["pins"] as const,
+  pinList: (f: PinFilters) => ["pins", "list", f] as const,
+  pin: (id: UUID) => ["pins", "detail", id] as const,
+  similar: (name: string, exclude?: UUID) => ["pins", "similar", name, exclude] as const,
+  lookup: (r: LookupResource) => [r] as const,
+  lookupSearch: (r: LookupResource, q: string) => [r, "search", q] as const,
+  lookupOne: (r: LookupResource, id: UUID) => [r, "one", id] as const,
+  displays: ["displays", "all"] as const,
+  usage: (r: string, id: UUID) => [r, "usage", id] as const,
+};
+
+// ---------- auth ----------
+
+export function useMe() {
+  return useQuery({
+    queryKey: keys.me,
+    queryFn: async (): Promise<Me | null> => {
+      try {
+        return await api.get<Me>("/auth/me");
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 401) return null;
+        throw e;
+      }
+    },
+    retry: false,
+    staleTime: 5 * 60_000,
+  });
+}
+
+export function useLogin() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { email: string; password: string }) => api.post<void>("/auth/login", body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.me }),
+  });
+}
+
+export function useLogout() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post<void>("/auth/logout"),
+    onSettled: () => {
+      qc.clear();
+      qc.setQueryData(keys.me, null);
+    },
+  });
+}
+
+// ---------- pins ----------
+
+export function usePinList(filters: PinFilters) {
+  return useInfiniteQuery({
+    queryKey: keys.pinList(filters),
+    queryFn: ({ pageParam, signal }) =>
+      api.get<Page<PinSummary>>("/pins", { ...filters, page: pageParam, page_size: PAGE_SIZE }, signal),
+    initialPageParam: 1,
+    getNextPageParam: (last) => (last.page * last.page_size < last.total ? last.page + 1 : undefined),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function usePin(id: UUID | undefined) {
+  return useQuery({
+    queryKey: keys.pin(id ?? ""),
+    queryFn: () => api.get<PinDetail>(`/pins/${id}`),
+    enabled: !!id,
+  });
+}
+
+export function useSimilarPins(name: string, excludeId?: UUID) {
+  const trimmed = name.trim();
+  return useQuery({
+    queryKey: keys.similar(trimmed, excludeId),
+    queryFn: () => api.get<PinSummary[]>("/pins/similar", { name: trimmed, exclude_id: excludeId }),
+    enabled: trimmed.length >= 3,
+    staleTime: 30_000,
+  });
+}
+
+function invalidatePins(qc: QueryClient) {
+  return Promise.all([
+    qc.invalidateQueries({ queryKey: keys.pins }),
+    qc.invalidateQueries({ queryKey: keys.displays }),
+  ]);
+}
+
+export function useCreatePin() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: PinWrite) => api.post<PinDetail>("/pins", body),
+    onSuccess: (pin) => {
+      qc.setQueryData(keys.pin(pin.id), pin);
+      return invalidatePins(qc);
+    },
+  });
+}
+
+export function useUpdatePin(id: UUID) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Partial<PinWrite>) => api.patch<PinDetail>(`/pins/${id}`, body),
+    onSuccess: (pin) => {
+      qc.setQueryData(keys.pin(id), pin);
+      return invalidatePins(qc);
+    },
+  });
+}
+
+export function useDeletePin() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: UUID) => api.delete(`/pins/${id}`),
+    onSuccess: (_d, id) => {
+      qc.removeQueries({ queryKey: keys.pin(id) });
+      return invalidatePins(qc);
+    },
+  });
+}
+
+// ---------- photos ----------
+
+export function uploadPhoto(pinId: UUID, file: File, onProgress?: (f: number) => void, makePrimary = false) {
+  const form = new FormData();
+  form.append("file", file);
+  if (makePrimary) form.append("make_primary", "true");
+  return upload<Photo>(`/pins/${pinId}/photos`, form, onProgress);
+}
+
+export function usePhotoActions(pinId: UUID) {
+  const qc = useQueryClient();
+  const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: keys.pin(pinId) }), qc.invalidateQueries({ queryKey: keys.pins })]);
+  return {
+    setPrimary: useMutation({
+      mutationFn: (photoId: UUID) => api.patch<Photo>(`/pins/${pinId}/photos/${photoId}`, { is_primary: true }),
+      onSuccess: refresh,
+    }),
+    reorder: useMutation({
+      mutationFn: (photoIds: UUID[]) => api.put<Photo[]>(`/pins/${pinId}/photos/order`, { photo_ids: photoIds }),
+      onSuccess: refresh,
+    }),
+    remove: useMutation({
+      mutationFn: (photoId: UUID) => api.delete(`/pins/${pinId}/photos/${photoId}`),
+      onSuccess: refresh,
+    }),
+    refresh,
+  };
+}
+
+// ---------- lookups ----------
+
+/** A lookup record reduced to what pickers and chips need. */
+export interface Option {
+  id: UUID;
+  label: string;
+  /** Extra info, e.g. an event's location so the form can pre-fill it. */
+  event?: Event;
+  location?: Location;
+}
+
+export function toOption(resource: LookupResource, item: Ref & Record<string, unknown>): Option {
+  if (resource === "locations") {
+    const loc = item as unknown as Location;
+    return { id: loc.id, label: loc.city && loc.city !== loc.name ? `${loc.name} — ${loc.city}` : loc.name, location: loc };
+  }
+  if (resource === "events") {
+    const ev = item as unknown as Event;
+    return { id: ev.id, label: ev.name, event: ev };
+  }
+  return { id: item.id, label: item.name };
+}
+
+type LookupItem = Term | ArtistSummary | Location | Event | Display;
+
+async function searchLookup(resource: LookupResource, q: string, signal?: AbortSignal): Promise<Option[]> {
+  if (resource === "displays") {
+    const all = await api.get<DisplayList>("/displays", undefined, signal);
+    const needle = q.trim().toLowerCase();
+    return all.items
+      .filter((d) => !needle || d.name.toLowerCase().includes(needle))
+      .map((d) => ({ id: d.id, label: d.room ? `${d.name} · ${d.room}` : d.name }));
+  }
+  const page = await api.get<Page<LookupItem>>(`/${resource}`, { q: q.trim() || undefined, page_size: 20 }, signal);
+  return page.items.map((i) => toOption(resource, i as unknown as Ref & Record<string, unknown>));
+}
+
+export function useLookupSearch(resource: LookupResource, q: string, enabled = true) {
+  return useQuery({
+    queryKey: keys.lookupSearch(resource, q.trim().toLowerCase()),
+    queryFn: ({ signal }) => searchLookup(resource, q, signal),
+    enabled,
+    staleTime: 30_000,
+    placeholderData: keepPreviousData,
+  });
+}
+
+async function fetchOne(resource: LookupResource, id: UUID): Promise<Option> {
+  if (resource === "displays") {
+    const d = await api.get<Display>(`/displays/${id}`);
+    return { id: d.id, label: d.name };
+  }
+  const item = await api.get<Ref & Record<string, unknown>>(`/${resource}/${id}`);
+  return toOption(resource, item);
+}
+
+/** Name for an id shown in a filter chip (e.g. an artist id from the URL). */
+export function useLookupOne(resource: LookupResource, id: UUID) {
+  return useQuery({
+    queryKey: keys.lookupOne(resource, id),
+    queryFn: () => fetchOne(resource, id),
+    staleTime: 5 * 60_000,
+  });
+}
+
+/** Options (with names) for a list of ids, e.g. to pre-fill a picker from the URL. */
+export function useLookupOptions(resource: LookupResource, ids: UUID[]): Option[] {
+  const results = useQueries({
+    queries: ids.map((id) => ({
+      queryKey: keys.lookupOne(resource, id),
+      queryFn: () => fetchOne(resource, id),
+      staleTime: 5 * 60_000,
+    })),
+  });
+  return ids.map((id, i) => results[i]?.data ?? { id, label: "…" });
+}
+
+export function useCategories() {
+  return useQuery({
+    queryKey: keys.lookup("categories"),
+    queryFn: () => api.get<Page<Term>>("/categories", { page_size: 500 }).then((p) => p.items),
+    staleTime: 60_000,
+  });
+}
+
+export function useDisplays() {
+  return useQuery({
+    queryKey: keys.displays,
+    queryFn: () => api.get<DisplayList>("/displays"),
+    staleTime: 30_000,
+  });
+}
+
+/** Inline creation from a picker. A 409 name_taken resolves to the existing record. */
+export function useCreateLookup(resource: LookupResource) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (name: string): Promise<Option> => {
+      try {
+        const created = await api.post<Ref & Record<string, unknown>>(`/${resource}`, { name });
+        return toOption(resource, created);
+      } catch (e) {
+        if (e instanceof ApiError && e.code === "name_taken" && e.body.existing) {
+          return { id: e.body.existing.id, label: e.body.existing.name ?? name };
+        }
+        throw e;
+      }
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: [resource] }),
+  });
+}
+
+export function useUsage(resource: string, id: UUID, enabled: boolean) {
+  return useQuery({
+    queryKey: keys.usage(resource, id),
+    queryFn: () => api.get<UsageOut>(`/${resource}/${id}/usage`),
+    enabled,
+  });
+}

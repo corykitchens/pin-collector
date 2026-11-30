@@ -1,6 +1,7 @@
 """FastAPI application: /api routes plus the built React app on the same origin."""
 
 import logging
+import mimetypes
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -14,6 +15,9 @@ from app.core.config import get_settings
 from app.core.errors import install_error_handlers
 
 log = logging.getLogger("pin_collector")
+
+# So the PWA manifest is served with the right type.
+mimetypes.add_type("application/manifest+json", ".webmanifest")
 
 
 @asynccontextmanager
