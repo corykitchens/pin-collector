@@ -18,6 +18,8 @@ interface BaseProps {
   placeholder?: string;
   allowCreate?: boolean;
   id?: string;
+  /** Records never offered (e.g. the record being merged). */
+  excludeIds?: string[];
 }
 
 interface SingleProps extends BaseProps {
@@ -33,7 +35,7 @@ interface MultiProps extends BaseProps {
 }
 
 export function EntityPicker(props: SingleProps | MultiProps) {
-  const { resource, placeholder = "Search…", allowCreate = true } = props;
+  const { resource, placeholder = "Search…", allowCreate = true, excludeIds } = props;
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
@@ -61,7 +63,7 @@ export function EntityPicker(props: SingleProps | MultiProps) {
 
   const selected: Option[] = props.multiple ? props.value : props.value ? [props.value] : [];
   const selectedIds = new Set(selected.map((o) => o.id));
-  const options = results.data ?? [];
+  const options = (results.data ?? []).filter((o) => !excludeIds?.includes(o.id));
   const trimmed = query.trim();
   const exact = options.some((o) => o.label.toLowerCase() === trimmed.toLowerCase());
   const canCreate = allowCreate && trimmed.length > 0 && !exact;

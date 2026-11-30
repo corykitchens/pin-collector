@@ -1,7 +1,7 @@
 import uuid
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, BackgroundTasks, Query, status
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import selectinload
 
@@ -9,9 +9,18 @@ from app.api.deps import DB
 from app.core.errors import APIError, not_found
 from app.models import Artist, ArtistLink, Pin
 from app.schemas.common import MergeIn, Page, UsageOut
-from app.schemas.lookups import ArtistCreate, ArtistDetail, ArtistLinkIn, ArtistLinkOut, ArtistSummary, ArtistUpdate
+from app.schemas.lookups import (
+    ArtistCreate,
+    ArtistDetail,
+    ArtistLinkIn,
+    ArtistLinkOut,
+    ArtistMergeOut,
+    ArtistSummary,
+    ArtistUpdate,
+)
+from app.services.merge import merge_artist as _merge_artist
 from app.services.lookups import apply_changes, ensure_id_free, ensure_name_free, like
-from app.services.storage import media_url
+from app.services.storage import get_storage, media_url
 
 router = APIRouter(prefix="/artists", tags=["artists"])
 
@@ -132,11 +141,14 @@ def artist_usage(artist_id: uuid.UUID, db: DB) -> UsageOut:
     return UsageOut(pins=pins, links=links)
 
 
-@router.post("/{artist_id}/merge", response_model=ArtistDetail)
-def merge_artist(artist_id: uuid.UUID, body: MergeIn, db: DB) -> ArtistDetail:
-    """TODO (requirements v4.1, 12.6): move pins and links (skip duplicate URLs), fill empty
-    bio/notes, delete the source, in one transaction."""
-    raise APIError(501, "not_implemented", "Merge is not implemented yet")
+@router.post("/{artist_id}/merge", response_model=ArtistMergeOut)
+def merge_artist(artist_id: uuid.UUID, body: MergeIn, db: DB, background: BackgroundTasks) -> ArtistMergeOut:
+    """Move pins and links (skipping duplicate URLs) to into_id, fill its empty bio/notes,
+    delete this artist."""
+    moved, orphaned = _merge_artist(db, artist_id, body.into_id)
+    if orphaned:
+        background.add_task(get_storage().delete_many, orphaned)
+    return ArtistMergeOut(**_detail(db, body.into_id).model_dump(), moved_pins=moved)
 
 
 @router.put("/{artist_id}/avatar", response_model=ArtistDetail)

@@ -7,14 +7,15 @@ from fastapi import APIRouter, Query, status
 from sqlalchemy import func, select
 
 from app.api.deps import DB
-from app.core.errors import APIError, not_found
+from app.core.errors import not_found
 from app.models import Category, Pin, Theme, pin_themes
 from app.schemas.common import MergeIn, Page, UsageOut
-from app.schemas.lookups import TermCreate, TermOut, TermUpdate
+from app.schemas.lookups import TermCreate, TermMergeOut, TermOut, TermUpdate
+from app.services import merge as merging
 from app.services.lookups import apply_changes, ensure_id_free, ensure_name_free, like
 
 
-def _make_router(model, label: str, prefix: str, count_col, join_on) -> APIRouter:
+def _make_router(model, label: str, prefix: str, count_col, join_on, merge_fn) -> APIRouter:
     router = APIRouter(prefix=prefix, tags=[prefix.strip("/")])
     pin_count = func.count(func.distinct(count_col)).label("pin_count")
 
@@ -85,18 +86,19 @@ def _make_router(model, label: str, prefix: str, count_col, join_on) -> APIRoute
     def usage(obj_id: uuid.UUID, db: DB) -> UsageOut:
         return UsageOut(pins=_get_out(db, obj_id).pin_count)
 
-    @router.post("/{obj_id}/merge", response_model=TermOut, name=f"merge_{prefix.strip('/')}")
-    def merge(obj_id: uuid.UUID, body: MergeIn, db: DB) -> TermOut:
-        """TODO (requirements v4.1, 12.6): move pins to into_id, fill empty description,
-        delete the source, in one transaction; return target + moved_pins."""
-        raise APIError(501, "not_implemented", "Merge is not implemented yet")
+    @router.post("/{obj_id}/merge", response_model=TermMergeOut, name=f"merge_{prefix.strip('/')}")
+    def merge(obj_id: uuid.UUID, body: MergeIn, db: DB) -> TermMergeOut:
+        """Move every pin to into_id, fill its empty description, delete this one."""
+        moved = merge_fn(db, obj_id, body.into_id)
+        return TermMergeOut(**_get_out(db, body.into_id).model_dump(), moved_pins=moved)
 
     return router
 
 
 categories_router = _make_router(
-    Category, "Category", "/categories", Pin.id, (Pin, Pin.category_id == Category.id)
+    Category, "Category", "/categories", Pin.id, (Pin, Pin.category_id == Category.id), merging.merge_category
 )
 themes_router = _make_router(
-    Theme, "Theme", "/themes", pin_themes.c.pin_id, (pin_themes, pin_themes.c.theme_id == Theme.id)
+    Theme, "Theme", "/themes", pin_themes.c.pin_id, (pin_themes, pin_themes.c.theme_id == Theme.id),
+    merging.merge_theme,
 )

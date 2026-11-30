@@ -147,7 +147,7 @@ can only be restored by an app at the same schema revision.
 | Storage usage | ✅ Implemented |
 | CLI: create-user, reset-password, revoke-sessions | ✅ Implemented |
 | Batch add, bulk update | ⏳ Stub (501) |
-| Merge (categories, themes, artists) | ⏳ Stub (501) |
+| Merge (categories, themes, artists) | ✅ Implemented |
 | Artist avatar / display photo upload | ⏳ Stub (501) |
 | Search suggestions | ⏳ Stub (501) |
 | CSV export, backup, restore, delete collection (+ Settings → Data screen, CLI backup/restore) | ✅ Implemented |

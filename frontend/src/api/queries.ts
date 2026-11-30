@@ -12,6 +12,7 @@ import {
 
 import { api, ApiError, request, upload } from "./http";
 import type {
+  ArtistDetail,
   ArtistSummary,
   DeleteCollectionOut,
   Display,
@@ -20,6 +21,7 @@ import type {
   Location,
   LookupResource,
   Me,
+  MergeOut,
   Page,
   Photo,
   PinDetail,
@@ -332,5 +334,75 @@ export function useDeleteCollection() {
   return useMutation({
     mutationFn: () => request<DeleteCollectionOut>("DELETE", "/collection", { body: { confirm: "DELETE" } }),
     onSuccess: () => qc.invalidateQueries(),
+  });
+}
+
+// ---------- management screens ----------
+
+export type ManagedResource = Exclude<LookupResource, "displays">;
+
+/** Whole list for a management screen (collections are small: hundreds at most). */
+export function useLookupList<T>(resource: ManagedResource, q: string, sort: string) {
+  return useQuery({
+    queryKey: [resource, "list", q.trim().toLowerCase(), sort] as const,
+    queryFn: ({ signal }) =>
+      api.get<Page<T>>(`/${resource}`, { q: q.trim() || undefined, sort, page_size: 500 }, signal),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Names changed here appear on pins too, so pin queries are refreshed as well. */
+function useInvalidateLookup(resource: ManagedResource) {
+  const qc = useQueryClient();
+  return () => Promise.all([qc.invalidateQueries({ queryKey: [resource] }), qc.invalidateQueries({ queryKey: keys.pins })]);
+}
+
+export function useSaveLookup<T>(resource: ManagedResource) {
+  const invalidate = useInvalidateLookup(resource);
+  return useMutation({
+    mutationFn: ({ id, body }: { id?: UUID; body: Record<string, unknown> }) =>
+      id ? api.patch<T>(`/${resource}/${id}`, body) : api.post<T>(`/${resource}`, body),
+    onSuccess: invalidate,
+  });
+}
+
+export function useDeleteLookup(resource: ManagedResource) {
+  const invalidate = useInvalidateLookup(resource);
+  return useMutation({
+    mutationFn: (id: UUID) => api.delete(`/${resource}/${id}`),
+    onSuccess: invalidate,
+  });
+}
+
+export function useMergeLookup<T>(resource: "categories" | "themes" | "artists") {
+  const invalidate = useInvalidateLookup(resource);
+  return useMutation({
+    mutationFn: ({ id, intoId }: { id: UUID; intoId: UUID }) =>
+      api.post<MergeOut<T>>(`/${resource}/${id}/merge`, { into_id: intoId }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useArtist(id: UUID | undefined) {
+  return useQuery({
+    queryKey: ["artists", "detail", id],
+    queryFn: () => api.get<ArtistDetail>(`/artists/${id}`),
+    enabled: !!id,
+  });
+}
+
+export function useSetArtistLinks(id: UUID) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (links: { label: string; url: string }[]) => api.put(`/artists/${id}/links`, links),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["artists"] }),
+  });
+}
+
+export function useCountries() {
+  return useQuery({
+    queryKey: ["locations", "countries"],
+    queryFn: () => api.get<string[]>("/locations/countries"),
+    staleTime: 5 * 60_000,
   });
 }
