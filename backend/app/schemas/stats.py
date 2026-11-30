@@ -10,6 +10,7 @@ class StatsSummary(BaseModel):
     artists: int
     pins_without_artist: int
     categories_in_use: int
+    pins_without_category: int
     themes_in_use: int
     pins_needing_photo: int
 
