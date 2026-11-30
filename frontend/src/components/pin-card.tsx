@@ -1,4 +1,4 @@
-import { ImageOff } from "lucide-react";
+import { Check, ImageOff } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { Link } from "react-router";
 
@@ -26,20 +26,67 @@ export function PinThumb({ pin, className }: { pin: PinSummary; className?: stri
   );
 }
 
-export function PinCard({ pin, layout }: { pin: PinSummary; layout: GalleryLayout }) {
-  if (layout === "compact") {
-    return (
-      <Link to={`/pins/${pin.id}`} title={pin.name} className="block rounded-md focus-visible:ring-2 focus-visible:ring-ring">
-        <PinThumb pin={pin} />
-        <span className="sr-only">{pin.name}</span>
-      </Link>
-    );
-  }
+/** In selection mode cards toggle instead of opening the pin. */
+export interface Selection {
+  ids: Set<string>;
+  toggle: (id: string) => void;
+}
+
+function SelectableCard({ pin, layout, selection }: { pin: PinSummary; layout: GalleryLayout; selection: Selection }) {
+  const on = selection.ids.has(pin.id);
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      aria-label={`${on ? "Deselect" : "Select"} ${pin.name}`}
+      onClick={() => selection.toggle(pin.id)}
+      className={cn(
+        "relative block w-full rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        on && "ring-2 ring-primary ring-offset-2 ring-offset-background",
+      )}
+    >
+      <div className="pointer-events-none">
+        <PinCardBody pin={pin} layout={layout} />
+      </div>
+      <span
+        className={cn(
+          "absolute left-2 top-2 flex size-6 items-center justify-center rounded-full border-2 shadow-sm",
+          on ? "border-primary bg-primary text-primary-foreground" : "border-white bg-black/20",
+        )}
+      >
+        {on && <Check className="size-4" />}
+      </span>
+    </button>
+  );
+}
+
+export function PinCard({ pin, layout, selection }: { pin: PinSummary; layout: GalleryLayout; selection?: Selection }) {
+  if (selection) return <SelectableCard pin={pin} layout={layout} selection={selection} />;
   return (
     <Link
       to={`/pins/${pin.id}`}
-      className="flex flex-col gap-2 rounded-lg border bg-card p-2 pb-3 transition-shadow hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring"
+      title={layout === "compact" ? pin.name : undefined}
+      className={cn(
+        "block focus-visible:ring-2 focus-visible:ring-ring",
+        layout === "compact" ? "rounded-md" : "rounded-lg transition-shadow hover:shadow-md",
+      )}
     >
+      <PinCardBody pin={pin} layout={layout} />
+    </Link>
+  );
+}
+
+function PinCardBody({ pin, layout }: { pin: PinSummary; layout: GalleryLayout }) {
+  if (layout === "compact") {
+    return (
+      <>
+        <PinThumb pin={pin} />
+        <span className="sr-only">{pin.name}</span>
+      </>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-2 rounded-lg border bg-card p-2 pb-3">
       <PinThumb pin={pin} />
       <div className="min-w-0 px-1">
         <p className="truncate font-semibold">{pin.name}</p>
@@ -57,7 +104,7 @@ export function PinCard({ pin, layout }: { pin: PinSummary; layout: GalleryLayou
           ))}
         </div>
       </div>
-    </Link>
+    </div>
   );
 }
 
@@ -67,10 +114,11 @@ interface GridProps {
   hasMore: boolean;
   loadingMore: boolean;
   onLoadMore: () => void;
+  selection?: Selection;
 }
 
 /** Responsive grid that loads the next page as the sentinel scrolls into view. */
-export function PinGrid({ pins, layout, hasMore, loadingMore, onLoadMore }: GridProps) {
+export function PinGrid({ pins, layout, hasMore, loadingMore, onLoadMore, selection }: GridProps) {
   const sentinel = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -92,7 +140,7 @@ export function PinGrid({ pins, layout, hasMore, loadingMore, onLoadMore }: Grid
         )}
       >
         {pins.map((pin) => (
-          <PinCard key={pin.id} pin={pin} layout={layout} />
+          <PinCard key={pin.id} pin={pin} layout={layout} selection={selection} />
         ))}
       </div>
       <div ref={sentinel} className="flex h-16 items-center justify-center">

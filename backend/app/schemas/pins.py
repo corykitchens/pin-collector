@@ -153,6 +153,8 @@ class BatchResponse(BaseModel):
 
 
 class BulkChanges(BaseModel):
+    """Only fields that are sent change: an id sets it, an explicit null clears it."""
+
     artist_id: UUID | None = None
     category_id: UUID | None = None
     event_id: UUID | None = None
@@ -168,3 +170,10 @@ class BulkUpdateRequest(BaseModel):
 
 class BulkUpdateResponse(BaseModel):
     updated: int
+
+
+class PinIds(BaseModel):
+    """Every pin matching the gallery filters (for "select all"), in gallery order."""
+
+    ids: list[UUID]
+    total: int

@@ -133,5 +133,5 @@ def test_similar_names(client, make):
 
 
 def test_not_implemented_endpoints_return_501(client):
-    r = client.post("/api/pins/bulk-update", json={"pin_ids": [str(uuid.uuid4())], "changes": {}})
+    r = client.post("/api/pins/batch", json={"items": [{"name": "x"}]})
     assert r.status_code == 501 and r.json()["code"] == "not_implemented"

@@ -12,6 +12,7 @@ import {
 
 import { api, ApiError, request, upload } from "./http";
 import type {
+  BulkChanges,
   ArtistDetail,
   ArtistSummary,
   DeleteCollectionOut,
@@ -379,5 +380,22 @@ export function useCountries() {
     queryKey: ["locations", "countries"],
     queryFn: () => api.get<string[]>("/locations/countries"),
     staleTime: 5 * 60_000,
+  });
+}
+
+// ---------- bulk selection ----------
+
+/** Ids of every pin matching the gallery filters (first 500), for "select all". */
+export function fetchMatchingIds(filters: PinFilters) {
+  return api.get<{ ids: UUID[]; total: number }>("/pins/ids", { ...filters });
+}
+
+export function useBulkUpdate() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ pinIds, changes }: { pinIds: UUID[]; changes: BulkChanges }) =>
+      api.post<{ updated: number }>("/pins/bulk-update", { pin_ids: pinIds, changes }),
+    // Lookup pin counts change too (artists, categories, themes…).
+    onSuccess: () => qc.invalidateQueries(),
   });
 }

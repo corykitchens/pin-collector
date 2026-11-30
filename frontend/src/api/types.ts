@@ -81,6 +81,16 @@ export interface PinWrite {
 
 export type PinSort = "recent" | "acquired" | "name" | "artist" | "category" | "relevance";
 
+/** Bulk update: only keys present change; null clears (requirements 12.5). */
+export interface BulkChanges {
+  artist_id?: UUID | null;
+  category_id?: UUID | null;
+  event_id?: UUID | null;
+  acquisition_location_id?: UUID | null;
+  add_theme_ids?: UUID[];
+  remove_theme_ids?: UUID[];
+}
+
 export interface PinFilters {
   q?: string;
   category_id?: UUID[];

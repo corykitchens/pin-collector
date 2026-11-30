@@ -1,19 +1,22 @@
 /** Collection gallery: "do I already own this?" (requirements 7.2). */
 
-import { ArrowUpDown, Download, Grid3x3, LayoutGrid, Plus, Search, SearchX, SlidersHorizontal, X } from "lucide-react";
+import { ArrowUpDown, CheckSquare, Download, Grid3x3, LayoutGrid, Plus, Search, SearchX, SlidersHorizontal, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 
 import { errorMessage } from "@/api/http";
-import { usePinList } from "@/api/queries";
+import { fetchMatchingIds, usePinList } from "@/api/queries";
 import type { PinFilters, PinSort } from "@/api/types";
-import { PinGrid } from "@/components/pin-card";
-import { buttonVariants } from "@/components/ui/button";
+import { PinGrid, type Selection } from "@/components/pin-card";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, EmptyState, ErrorNote, PageSpinner } from "@/components/ui/misc";
 import { useDefaultSort, useGalleryLayout } from "@/lib/preferences";
 import { cn } from "@/lib/utils";
 import { CSV_URL } from "@/features/settings/data-section";
 
+import { Notice } from "@/features/manage/shared";
+
+import { BulkEditDialog } from "./bulk-edit";
 import { ActiveFilterChips, CategoryChips, FilterDrawer } from "./filter-drawer";
 import { activeFilterCount, filtersFromParams, paramsFromFilters, SORT_LABELS, withDefaults } from "./filters";
 
@@ -49,8 +52,47 @@ export function GalleryPage() {
     if (query.hasNextPage && !query.isFetchingNextPage) void query.fetchNextPage();
   }, [query]);
 
+  // Bulk selection (requirements 7.7). The selection survives filter changes, so a set can be
+  // built from several searches.
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [selectingAll, setSelectingAll] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const dismissNotice = useCallback(() => setNotice(null), []);
+  const toggle = useCallback(
+    (id: string) =>
+      setSelected((prev) => {
+        const next = new Set(prev);
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+        return next;
+      }),
+    [],
+  );
+  const selection: Selection | undefined = useMemo(
+    () => (selecting ? { ids: selected, toggle } : undefined),
+    [selecting, selected, toggle],
+  );
+  const stopSelecting = () => {
+    setSelecting(false);
+    setSelected(new Set());
+  };
+  const selectAll = async () => {
+    setSelectingAll(true);
+    try {
+      const r = await fetchMatchingIds(withDefaults(filters, defaultSort));
+      setSelected((prev) => new Set([...prev, ...r.ids]));
+      if (r.total > r.ids.length) setNotice(`Selected the first ${r.ids.length} of ${r.total}. Bulk edits work on up to 500 pins at a time.`);
+    } catch (e) {
+      setNotice(errorMessage(e));
+    } finally {
+      setSelectingAll(false);
+    }
+  };
+
   return (
-    <div className="space-y-3">
+    <div className={cn("space-y-3", selecting && "pb-20")}>
       <div className="flex items-center justify-between gap-3">
         <h1 className="text-2xl font-bold tracking-tight">My Collection</h1>
         <Link to="/add" className={cn(buttonVariants({ size: "sm" }), "hidden md:inline-flex")}>
@@ -101,6 +143,12 @@ export function GalleryPage() {
       </div>
 
       <ActiveFilterChips filters={filters} onChange={update} />
+      <Notice text={notice} onDismiss={dismissNotice} />
+      {selecting && (
+        <p className="rounded-lg bg-primary-soft px-3 py-2 text-sm text-primary">
+          Tap pins to select them, or use “All” for everything matching the current search and filters.
+        </p>
+      )}
 
       <div className="flex items-center justify-between gap-2 text-sm">
         <label className="inline-flex items-center gap-1.5 text-muted-foreground">
@@ -123,6 +171,17 @@ export function GalleryPage() {
           <span className="text-muted-foreground">
             {query.isSuccess ? `${total} ${total === 1 ? "pin" : "pins"}` : ""}
           </span>
+          {query.isSuccess && total > 0 && !selecting && (
+            <button
+              type="button"
+              onClick={() => setSelecting(true)}
+              className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+              aria-label="Select pins to edit together"
+              title="Select pins to edit together"
+            >
+              <CheckSquare className="size-4" />
+            </button>
+          )}
           {query.isSuccess && total > 0 && (
             <a
               href={`${CSV_URL}?${paramsFromFilters(withDefaults(filters, defaultSort))}`}
@@ -182,9 +241,46 @@ export function GalleryPage() {
             hasMore={!!query.hasNextPage}
             loadingMore={query.isFetchingNextPage}
             onLoadMore={loadMore}
+            selection={selection}
           />
         </div>
       )}
+
+      {selecting && (
+        <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-40 px-3 pb-2 md:bottom-4 md:left-60 md:px-8">
+          <div className="mx-auto flex max-w-3xl items-center gap-2 rounded-xl border bg-card p-2 pl-4 shadow-lg">
+            <p className="mr-auto text-sm">
+              <span className="font-semibold">{selected.size}</span> selected
+            </p>
+            {selected.size < total && (
+              <Button variant="ghost" size="sm" onClick={() => void selectAll()} disabled={selectingAll}>
+                {selectingAll ? "Selecting…" : `All ${total}`}
+              </Button>
+            )}
+            {selected.size > 0 && (
+              <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>
+                Clear
+              </Button>
+            )}
+            <Button variant="outline" size="sm" onClick={stopSelecting}>
+              Done
+            </Button>
+            <Button size="sm" disabled={!selected.size || selected.size > 500} onClick={() => setBulkOpen(true)}>
+              Edit
+            </Button>
+          </div>
+        </div>
+      )}
+      <BulkEditDialog
+        open={bulkOpen}
+        pinIds={[...selected]}
+        onClose={() => setBulkOpen(false)}
+        onDone={(updated, summary) => {
+          setBulkOpen(false);
+          stopSelecting();
+          setNotice(`Updated ${updated} ${updated === 1 ? "pin" : "pins"}: ${summary.join("; ")}.`);
+        }}
+      />
 
       <FilterDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} filters={filters} onApply={update} />
     </div>
