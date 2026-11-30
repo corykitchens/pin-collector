@@ -118,6 +118,23 @@ export interface ArtistSummary {
   pin_count: number;
 }
 
+export interface ArtistLink {
+  id: UUID;
+  label: string;
+  url: string;
+  sort_order: number;
+}
+
+export interface ArtistDetail extends ArtistSummary {
+  bio: string | null;
+  personal_notes: string | null;
+  links: ArtistLink[];
+  created_at: string;
+  updated_at: string;
+}
+
+export type MergeOut<T> = T & { moved_pins: number };
+
 export interface Location {
   id: UUID;
   name: string;

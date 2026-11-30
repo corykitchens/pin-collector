@@ -23,6 +23,10 @@ class TermOut(APIModel):
     pin_count: int = 0
 
 
+class TermMergeOut(TermOut):
+    moved_pins: int
+
+
 class TermCreate(BaseModel):
     id: UUID | None = None
     name: Name100
@@ -73,6 +77,10 @@ class ArtistDetail(ArtistSummary):
     links: list[ArtistLinkOut]
     created_at: datetime
     updated_at: datetime
+
+
+class ArtistMergeOut(ArtistDetail):
+    moved_pins: int
 
 
 class ArtistCreate(BaseModel):

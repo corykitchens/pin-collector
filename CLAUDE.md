@@ -64,14 +64,17 @@ builds the frontend with `npx vite build` (no type check), so type errors must b
 Done: schema + migrations; auth; pins CRUD + gallery search/filters/sort; photos; all lookup
 CRUD + usage; stats endpoints; storage usage; workbook import CLI (re-runnable); CSV export
 (all or filtered); backup (streamed zip), restore (validated, all-or-nothing, schema-revision
-locked), delete collection, plus Settings → Data screen and `backup`/`restore` CLI.
-Frontend: login, app shell, gallery, pin detail, add/edit pin with photos, settings basics.
+locked), delete collection, plus Settings → Data screen and `backup`/`restore` CLI;
+merge for categories/themes/artists (`services/merge.py`).
+Frontend: login, app shell, gallery, pin detail, add/edit pin with photos, settings + data,
+management screens (`features/manage/`): categories & themes (shared `TermsPage`), artist
+directory + profile (links editor, pins grid), locations, events; each with search, sort,
+create/edit, delete (usage counts) and, where allowed, merge.
 Real data (182 pins with photos) is in production.
 
 Still stubbed (`501`) or missing, in the agreed order:
-1. Management screens for categories/themes/artists/locations/events + **merge**
-   (`POST /{resource}/merge`); needed to clean duplicate themes (Charzard/Charizard,
-   Cat/Cats, Flower/Flowers, lowercase variants, Brands vs Brands & Logos).
+1. Data cleanup in the app (no code): merge duplicate themes (Charzard/Charizard, Cat/Cats,
+   Flower/Flowers, lowercase variants) and Brands into Brands & Logos.
 2. Bulk update (assign display/event/artist/category/location, add/remove themes for a
    gallery selection) and the Displays screen (assign the 4 banners). Batch add.
 3. Dashboard/stats screen, search suggestions (`/search/suggest`), artist avatar and
