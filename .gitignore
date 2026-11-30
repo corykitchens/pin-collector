@@ -17,6 +17,7 @@ backend/media/
 backend/import/photos
 backend/import/seed.xlsx
 backend/import.env
+backend/backups/
 
 # Frontend
 frontend/node_modules/
