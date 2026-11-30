@@ -33,6 +33,11 @@ def _fill(target, source, *fields: str) -> None:
             setattr(target, f, getattr(source, f))
 
 
+def _url_key(url: str) -> str:
+    """https://Mika.etsy.com/ and https://mika.etsy.com are the same link."""
+    return url.strip().rstrip("/").lower()
+
+
 def merge_category(db: Session, source_id: uuid.UUID, into_id: uuid.UUID) -> int:
     source, target = _pair(db, Category, source_id, into_id, "Category")
     moved = db.execute(update(Pin).where(Pin.category_id == source.id).values(category_id=target.id)).rowcount
@@ -69,12 +74,12 @@ def merge_artist(db: Session, source_id: uuid.UUID, into_id: uuid.UUID) -> tuple
     db.refresh(target, ["links"])
     moved = db.execute(update(Pin).where(Pin.artist_id == source.id).values(artist_id=target.id)).rowcount
 
-    have = {link.url for link in target.links}
+    have = {_url_key(link.url) for link in target.links}
     position = max((link.sort_order for link in target.links), default=-1) + 1
     for link in source.links:  # already ordered by sort_order
-        if link.url in have:
+        if _url_key(link.url) in have:
             continue  # duplicate URL: deleted with the source
-        have.add(link.url)
+        have.add(_url_key(link.url))
         db.execute(update(ArtistLink).where(ArtistLink.id == link.id).values(artist_id=target.id, sort_order=position))
         position += 1
 

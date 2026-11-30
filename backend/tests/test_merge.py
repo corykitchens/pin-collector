@@ -49,7 +49,7 @@ def test_merge_artist_moves_pins_and_links(client, make):
     }).json()
     dst = client.post("/api/artists", json={
         "name": "Mika Studio", "personal_notes": "met at Fan Expo", "links": [
-            {"label": "Shop", "url": "https://mika.etsy.com"},
+            {"label": "Shop", "url": "https://Mika.etsy.com/"},  # same site, different spelling
         ],
     }).json()
     pin = make.pin("Moon", artist_id=src["id"])
@@ -59,7 +59,7 @@ def test_merge_artist_moves_pins_and_links(client, make):
     body = r.json()
     assert body["moved_pins"] == 1 and body["pin_count"] == 1
     assert body["bio"] == "Portland illustrator" and body["personal_notes"] == "met at Fan Expo"
-    assert [(link["label"], link["url"]) for link in body["links"]] == [
+    assert [(link["label"], link["url"].rstrip("/")) for link in body["links"]] == [
         ("Shop", "https://mika.etsy.com"),  # target's own link kept; duplicate URL skipped
         ("Instagram", "https://instagram.com/mika"),
     ]

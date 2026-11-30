@@ -205,7 +205,10 @@ def _print_result(result, planned: bool) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    faulthandler.enable()  # a native crash (or SIGSEGV/SIGABRT) prints a traceback instead of dying silently
+    try:  # a native crash (SIGSEGV/SIGABRT) prints a traceback instead of dying silently
+        faulthandler.enable()
+    except (AttributeError, ValueError, OSError):  # stderr without a real file (e.g. captured in tests)
+        pass
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("create-user", help="Create the shared account")
